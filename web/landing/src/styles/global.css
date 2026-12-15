@@ -1,0 +1,163 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #131913;
+  --color-panel: #182017;
+  --color-line: #3d4c38;
+  --color-ink: #f4f8e9;
+  --color-muted: #bfcab5;
+  --color-acid: #d8ff6d;
+  --font-sans: system-ui, sans-serif;
+  --font-mono: ui-monospace, monospace;
+}
+
+@layer base {
+  body {
+    @apply bg-canvas font-sans text-ink;
+  }
+
+  a:hover {
+    @apply text-acid;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-4 outline-acid;
+  }
+
+  section[id] {
+    @apply scroll-mt-5;
+  }
+
+  h1,
+  h2 {
+    @apply font-semibold tracking-tight;
+  }
+
+  h1 {
+    font-size: clamp(2.25rem, 5vw, 4.35rem);
+    line-height: 1.03;
+    text-wrap: balance;
+  }
+
+  h2 {
+    @apply text-3xl md:text-4xl;
+    text-wrap: balance;
+  }
+
+  h3 {
+    @apply text-xl font-semibold;
+  }
+}
+
+@layer components {
+  .frame {
+    @apply mx-auto w-full max-w-[76rem] px-5 sm:px-8;
+  }
+
+  .skip {
+    @apply fixed top-3 left-3 z-10 -translate-y-24 rounded bg-acid px-4 py-2 text-canvas focus:translate-y-0 hover:text-canvas;
+  }
+
+  .brand {
+    @apply inline-flex items-center gap-2 font-mono font-bold;
+  }
+
+  .brand span {
+    @apply text-xl text-acid;
+  }
+
+  .eyebrow {
+    @apply mb-4 font-mono text-xs font-semibold tracking-widest text-acid uppercase;
+  }
+
+  .button {
+    @apply inline-flex min-h-12 items-center gap-3 rounded-md border px-5 py-2.5 font-semibold;
+  }
+
+  .primary {
+    @apply border-acid bg-acid text-canvas hover:bg-ink hover:text-canvas;
+  }
+
+  .secondary {
+    @apply border-line text-ink hover:border-acid hover:text-acid;
+  }
+
+  .diagram {
+    @apply min-w-0 rounded-xl border border-line p-4 font-mono sm:p-6;
+    background: radial-gradient(ellipse at center, #29391e, transparent 85%), var(--color-panel);
+  }
+
+  .diagram-label,
+  .diagram-footer {
+    @apply text-xs tracking-wide text-muted;
+  }
+
+  .diagram-label {
+    @apply mb-6 flex items-center gap-2;
+  }
+
+  .dot {
+    @apply inline-block size-2 rounded-full bg-acid;
+  }
+
+  .diagram-row {
+    @apply grid grid-cols-[auto_1fr_auto] items-center gap-2 rounded-md border border-line bg-canvas px-3 py-4 text-xs text-muted sm:gap-4;
+  }
+
+  .diagram-row strong {
+    @apply text-base text-ink;
+  }
+
+  .diagram-row.sealed {
+    @apply border-acid text-acid;
+  }
+
+  .diagram-arrow {
+    @apply py-1 text-center text-acid;
+  }
+
+  .diagram-footer {
+    @apply mt-6;
+  }
+
+  .card {
+    @apply min-w-0 rounded-xl border border-line bg-panel p-5 sm:p-7;
+  }
+
+  .step-number {
+    @apply mb-7 block font-mono text-sm text-acid;
+  }
+
+  .card p:not(.eyebrow),
+  .advantage p {
+    @apply mt-2 text-muted;
+  }
+
+  .advantage {
+    @apply py-5;
+  }
+
+  .code-flow {
+    @apply my-5 list-decimal space-y-2 rounded-lg border border-line bg-canvas py-4 pr-4 pl-9 font-mono text-sm;
+  }
+
+  .text-link {
+    @apply text-acid underline underline-offset-4 hover:text-ink;
+  }
+
+  #contact-form {
+    @apply mt-4;
+  }
+
+  #contact-form label {
+    @apply grid gap-1 text-sm font-medium;
+  }
+
+  #contact-form input {
+    @apply min-h-11 w-full rounded-md border border-line bg-canvas px-3 py-2 text-base text-ink;
+  }
+
+  #contact-status:not(:empty) {
+    @apply rounded-md border border-acid bg-canvas p-3 text-acid;
+  }
+}

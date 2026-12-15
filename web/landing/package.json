@@ -1,0 +1,21 @@
+{
+  "name": "@belfort-blindfold/landing",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/astro.mjs dev",
+    "build": "node scripts/astro.mjs build",
+    "preview": "node scripts/astro.mjs preview",
+    "typecheck": "node scripts/astro.mjs check",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tailwindcss/postcss": "4.1.18",
+    "astro": "5.18.2",
+    "tailwindcss": "4.1.18"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.4",
+    "happy-dom": "^20.0.0"
+  }
+}
