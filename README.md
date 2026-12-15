@@ -2,8 +2,31 @@
 
 Encrypted spam and phishing scoring API on Belfort eML (FHE). The scoring server never sees message text; an explicitly consented report is a separate plaintext submission.
 
+## Why Blindfold
+
 The client embeds a message locally, encrypts the embedding, and sends only ciphertext to
-`/v1/score`; the encrypted head returns an encrypted logit that only the client can decrypt.
+`/v1/score`. The server returns an encrypted logit that only the client can decrypt.
+
+The classifier weights stay on the server. Unlike an on-device filter, there are no scoring
+weights in the app for spammers to extract and use to tune messages against a local copy
+offline. Attackers can still probe the live API. Once a compatible model update is deployed
+on the server, it takes effect for new requests immediately, without an app release.
+
+## Use cases
+
+These are target use cases, not current integrations:
+
+- **End-to-end encrypted (E2EE) messaging:** Score spam and phishing without sending message text to the scoring service in apps like Signal, WhatsApp, Proton-to-Proton, and Matrix.
+- **Crypto wallet chats:** Flag scam messages and phishing links in conversations like those in Coinbase Wallet on XMTP, World App, and Status.
+- **Neobank and P2P payment chats:** Score suspicious payment requests and impersonation messages in apps like Revolut Chat, Cash App, and Venmo.
+- **Private banking and trading portals:** Screen for phishing in sensitive conversations in platforms like Symphony and Swiss private bank client apps.
+- **Shared bank fraud consortiums:** Use a shared scorer and learn from eligible opt-in reports across member banks without pooling routine customer messages.
+
+## Opt-in spam reporting and the feedback loop
+
+1. **Report with consent.** A user explicitly chooses to share a specific message and its label via `POST /v1/reports`. The reported message is submitted as plaintext; normal scoring never submits message text, and unreported messages do not enter the training pool.
+2. **Learn across apps.** Planned weekly retrains combine eligible reports from apps that separately opt in to pooled training with public datasets. Pooling can surface emerging campaigns that any one app rarely sees.
+3. **Evaluate and update.** The [retraining pipeline](training/) checks candidates against held-out data and gates promotion on better performance without raising the false-positive rate. After a compatible model is deployed, new scoring requests use the update without requiring an app release. Further opt-in reports can inform the next retrain.
 
 | Path                                             | Status                                                                                                                                           |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -30,9 +53,29 @@ private messages. See the [preview API and training instructions](web/landing/RE
 
 See the [local vs. encrypted benchmark](https://belfort-blindfold.vercel.app/benchmark/) for classification parity on 40 held-out emails, measured Belfort eML latency, and ciphertext sizes. The [evaluation notes](docs/classifier-eval.md#verified-real-belfort-eml-ckks-encrypted-evaluation) and [benchmark runner](scripts/run_eml_ckks_test.py) document the run.
 
-## How the model improves
+## FAQ
 
-**Why pool weekly retrains?** One app may see only a handful of reports. The planned weekly retrains can combine reports from every app that opts in to pooled training with public corpora, giving the model a chance to learn from campaigns that any single app sees rarely. A self-hosted on-device scorer also ships its classifier weights to users, including spammers who could inspect its decision boundary directly. Server-side self-hosting can keep weights private but does not gain the shared report pool.
+### Why not just run the spam classifier on the user's phone?
+
+A phone can run it: quantized MiniLM-L6 is about 22 MiB, and the 384 → 32 → 1 head has about 50 KB of float32 weights and biases. Shipping the head lets spammers extract the weights and craft bypasses offline, and ties filter updates to app releases. Blindfold embeds locally and runs the head under FHE so messages stay private, weights stay on the server, and compatible updates take effect as soon as they’re deployed without an app release.
+
+### Why don't Gmail, Outlook, or Superhuman need this?
+
+With standard SMTP email, the mail provider already processes messages in plaintext, so it can filter them directly. Blindfold targets end-to-end encrypted messaging and regulated zero-knowledge platforms where servers cannot read message text.
+
+### Could E2E messaging teams like Signal build this FHE stack in-house?
+
+Yes, but end-to-end messaging cryptography is a different discipline from FHE compilers, polynomial approximations, and GPU bootstrapping kernels. A product team can use a specialist stack like Belfort rather than build and maintain that infrastructure itself.
+
+### How does the spam model improve if the server never sees messages?
+
+Users can explicitly opt in to share flagged messages as plaintext. Eligible reports from participating apps can help retrain the filter. After evaluation and server-side deployment, new weights score future requests without exposing unreported messages. See the [feedback loop](#opt-in-spam-reporting-and-the-feedback-loop).
+
+### Isn't FHE too slow or expensive?
+
+Running an entire LLM under encryption is costly. Blindfold runs MiniLM-L6 locally and encrypts only its embedding. The 384 → 32 → 1 square-activation head keeps the encrypted circuit shallow so it can avoid bootstrapping. In the [40-email benchmark](docs/classifier-eval.md#verified-real-belfort-eml-ckks-encrypted-evaluation), client wall-clock scoring took **192.51 ms at p50 and 324.76 ms at p95**, excluding embedding and deployment startup. Belfort eML is in beta with time-limited, single-client deployments. [Production at scale](docs/belfort-roadmap.md) needs always-on serving for multiple independently keyed clients; the benchmark does not establish costs at that scale.
+
+## Measuring model improvement
 
 **Precision as reports accumulate — placeholder.** Live report data is not available yet, so there is no measured improvement curve. When data exists, record precision and false-positive rate on a fixed held-out set at the shipping threshold, without treating more reports as a guarantee of improvement.
 
