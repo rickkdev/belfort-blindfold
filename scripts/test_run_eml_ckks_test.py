@@ -70,7 +70,16 @@ class EncryptedBenchmarkTest(unittest.TestCase):
             self.assertIsNone(sizes.sizes)
 
     def test_lifecycle_stops_before_releasing_on_success_and_errors(self):
-        for failure in (None, "build", "create", "load", "wait", "score", "stop timeout"):
+        for failure in (
+            None,
+            "build",
+            "create",
+            "load",
+            "wait",
+            "score",
+            "stop timeout",
+            "release",
+        ):
             with self.subTest(failure=failure):
                 self.exercise_lifecycle(failure)
 
@@ -144,9 +153,10 @@ class EncryptedBenchmarkTest(unittest.TestCase):
 
         def status(_deploy_id):
             events.append("poll stop")
-            if failure in (None, "stop timeout"):
+            if failure in (None, "stop timeout", "release"):
                 checkpoint = json.loads(output.read_text())
                 self.assertEqual(checkpoint["teardown"]["status"], "stop_requested")
+                self.assertFalse(checkpoint["teardown"]["client_released"])
                 self.assertEqual(checkpoint["email_count"], 2)
                 self.assertEqual(checkpoint["logit_abs_diff"]["max"], 0)
             else:
@@ -174,11 +184,14 @@ class EncryptedBenchmarkTest(unittest.TestCase):
                 self.assertEqual(
                     json.loads(output.read_text())["teardown"]["status"], "stop_requested"
                 )
+                self.assertTrue(json.loads(output.read_text())["teardown"]["client_released"])
             elif failure:
                 with self.assertRaisesRegex(RuntimeError, failure):
                     runner.run_encrypted(
                         "test", batch, Path("."), [], output, confirm_paid_deploy=True
                     )
+                if failure == "release":
+                    self.assertFalse(json.loads(output.read_text())["teardown"]["client_released"])
             else:
                 report = runner.run_encrypted(
                     "test", batch, Path("."), [], output, confirm_paid_deploy=True

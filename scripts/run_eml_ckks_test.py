@@ -330,6 +330,9 @@ def run_encrypted(
         minted = model.create_client(label=name)
         secrets = (api_key, minted.token)
         sizes = InferenceSizes()
+        report: dict[str, object] | None = None
+        pending: Teardown | None = None
+        stop_result: tuple[str, str, int] | None = None
         with Client(token=minted.token, cache_dir=work / "client", http_transport=sizes) as client:
             phase = "Client preflight"
             try:
@@ -346,10 +349,9 @@ def run_encrypted(
                 print(f"Client ready to deploy: {key_bytes} evaluation key bytes.", flush=True)
                 deploy = None
                 rows = None
-                report = None
 
                 def save_measurements(deploy_id: str) -> None:
-                    nonlocal report
+                    nonlocal pending, report
                     if rows is None:
                         return
                     pending = Teardown(deploy_id, "stop_requested", None, client_released=False)
@@ -390,7 +392,7 @@ def run_encrypted(
                     raise
                 finally:
                     try:
-                        deploy_id, status, remaining = stop_and_verify(
+                        stop_result = stop_and_verify(
                             provider, model, minted, deploy, save_measurements
                         )
                     except Exception as exc:
@@ -403,7 +405,11 @@ def run_encrypted(
             finally:
                 client.release()
                 print("Client evaluation key set released.", flush=True)
-        assert report is not None
+                if stop_result is None and pending is not None and report is not None:
+                    report["teardown"] = asdict(replace(pending, client_released=True))
+                    write_report(output, report)
+        assert report is not None and stop_result is not None
+        deploy_id, status, remaining = stop_result
         teardown = Teardown(deploy_id, status, remaining, client_released=True)
         try:
             credits = provider.credits.get()
