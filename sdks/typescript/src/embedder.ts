@@ -34,10 +34,12 @@ export interface Embedder {
 }
 
 type PipelineOutput = { data: Float32Array | number[] };
-type FeatureExtractionPipeline = (
+type FeatureExtractionPipeline = ((
   text: string,
   options: { pooling: "mean"; normalize: boolean },
-) => Promise<PipelineOutput>;
+) => Promise<PipelineOutput>) & {
+  tokenizer?: { model_max_length?: number };
+};
 
 interface TransformersModule {
   pipeline(
@@ -104,7 +106,11 @@ export class TransformersJsEmbedder implements Embedder {
         if (this.dtype !== undefined) {
           opts.dtype = this.dtype;
         }
-        return mod.pipeline("feature-extraction", this.modelId, opts);
+        const extractor = await mod.pipeline("feature-extraction", this.modelId, opts);
+        if (extractor.tokenizer) {
+          extractor.tokenizer.model_max_length = this.maxTokens;
+        }
+        return extractor;
       })();
     }
     return this.extractorPromise;
