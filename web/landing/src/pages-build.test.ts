@@ -34,7 +34,14 @@ it("exports the landing page with working asset URLs under a Pages project path"
       `${basePath}/benchmark/`,
     );
     expect(document.querySelector('nav a[href="#faq"]')?.textContent).toBe("FAQ");
-    expect(document.querySelectorAll("#faq h3")).toHaveLength(5);
+    const faqHeadings = Array.from(
+      document.querySelectorAll("#faq h3"),
+      (heading) => heading.textContent,
+    );
+    expect(faqHeadings).toHaveLength(4);
+    expect(faqHeadings).not.toContain(
+      "Could E2E messaging teams like Signal build this FHE stack in-house?",
+    );
     expect(document.querySelector("#faq a")?.getAttribute("href")).toBe(`${basePath}/benchmark/`);
     expect(
       Array.from(
@@ -45,7 +52,9 @@ it("exports the landing page with working asset URLs under a Pages project path"
     expect(document.querySelectorAll("#use-cases dt")).toHaveLength(5);
     expect(document.querySelectorAll("#reporting ol li")).toHaveLength(3);
 
-    document.body.innerHTML = readFileSync(join(outDir, "benchmark", "index.html"), "utf8");
+    const benchmarkHtml = readFileSync(join(outDir, "benchmark", "index.html"), "utf8");
+    expect(benchmarkHtml).toContain(assets.find((url) => url.endsWith(".css")));
+    document.body.innerHTML = benchmarkHtml;
     expect(document.querySelector("nav .brand")?.getAttribute("href")).toBe(`${basePath}/`);
     expect(document.querySelector("h1")?.textContent).toBe("Local vs. encrypted scoring");
     const rowCells = (table: number) =>
@@ -83,6 +92,30 @@ it("exports the landing page with working asset URLs under a Pages project path"
         .querySelector('[aria-labelledby="local-benchmark"]')
         ?.textContent?.replace(/\s+/g, " "),
     ).toContain("It used no Belfort credits and did not run encrypted inference.");
+  } finally {
+    rmSync(outDir, { recursive: true, force: true });
+  }
+}, 30_000);
+
+it("puts the interactive scoring demo immediately after the intro in the root export", () => {
+  const outDir = mkdtempSync(join(tmpdir(), "blindfold-root-"));
+  const landingDir = fileURLToPath(new URL("../", import.meta.url));
+  try {
+    execFileSync(process.execPath, ["scripts/astro.mjs", "build", "--outDir", outDir], {
+      cwd: landingDir,
+      env: { ...process.env, BASE_URL: undefined, PAGES_BASE_PATH: undefined },
+    });
+
+    const { document } = new Window();
+    document.body.innerHTML = readFileSync(join(outDir, "index.html"), "utf8");
+    expect(document.querySelector("nav .brand + div a")?.getAttribute("href")).toBe(
+      "#score-tester",
+    );
+    expect(document.querySelector("main > section:nth-child(2)")?.id).toBe("score-tester");
+    const form = document.querySelector("#score-tester form");
+    expect(form?.getAttribute("action")).toBe("/api/mock-score");
+    expect(form?.getAttribute("aria-describedby")).toBe("score-warning");
+    expect(document.querySelector("#score-warning")?.textContent).toContain("NOT CKKS encryption");
   } finally {
     rmSync(outDir, { recursive: true, force: true });
   }

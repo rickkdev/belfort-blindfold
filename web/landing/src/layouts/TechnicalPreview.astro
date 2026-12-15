@@ -1,0 +1,46 @@
+---
+import "../styles/global.css";
+
+interface Props {
+  title: string;
+  description: string;
+  homeHref: string;
+}
+
+const { title, description, homeHref } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="color-scheme" content="dark" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23101319'/%3E%3Cpath d='m7 10 6 6-6 6m9 0h9' fill='none' stroke='%239de6e1' stroke-width='2'/%3E%3C/svg%3E"
+    />
+    <title>{title}</title>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="border-b border-line">
+      <nav
+        class="preview-frame flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-5"
+        aria-label="Main"
+      >
+        <a class="brand" href={homeHref}><span aria-hidden="true">~/</span> belfort-blindfold</a>
+        <div class="flex flex-wrap gap-x-5 gap-y-2 font-mono text-sm">
+          <slot name="nav" />
+        </div>
+      </nav>
+    </header>
+    <main id="main" class="preview-frame"><slot /></main>
+    <footer class="border-t border-line">
+      <div class="preview-frame flex flex-wrap justify-between gap-4 py-6 text-sm">
+        <slot name="footer" />
+      </div>
+    </footer>
+  </body>
+</html>
