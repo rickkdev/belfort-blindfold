@@ -93,7 +93,9 @@ class ReportingService:
         )
 
         # Check for coordinated label flips (poisoning)
-        alert = self._check_label_flip(tenant_id, text_hash, now)
+        alert, reporter_flipped = self._check_label_flip(
+            tenant_id, text_hash, req.label.value, req.reporter_id_hash, now
+        )
         updated_trust = self._store.update_reporter_trust(
             tenant_id=tenant_id,
             reporter_id_hash=req.reporter_id_hash,
@@ -101,7 +103,7 @@ class ReportingService:
             initial_trust=DEFAULT_INITIAL_TRUST,
             min_trust=MIN_TRUST,
             max_trust=MAX_TRUST,
-            is_flip=alert is not None,
+            is_flip=reporter_flipped,
         )
 
         insert = self._store.store_report(
@@ -133,20 +135,30 @@ class ReportingService:
         self,
         tenant_id: str,
         normalized_hash: str,
+        current_label: str,
+        reporter_id_hash: str,
         now: datetime,
-    ) -> PoisoningAlert | None:
+    ) -> tuple[PoisoningAlert | None, bool]:
         since = now - timedelta(seconds=self._settings.poisoning_flip_window_seconds)
         observations = self._store.get_text_observations(tenant_id, normalized_hash, since)
         if len(observations) < self._settings.poisoning_min_total_reports:
-            return None
+            return None, False
 
         label_counts = Counter(label for label, _ in observations)
         if len(label_counts) < 2:
-            return None
+            return None, False
 
         distinct_reporters = {reporter for _, reporter in observations}
         if len(distinct_reporters) < self._settings.poisoning_min_conflicting_reporters:
-            return None
+            return None, False
+
+        # Only penalize a reporter who flipped their own prior label or disagrees with the
+        # earliest recorded label for this text; consistent reporters keep their trust.
+        earliest_label = observations[0][0]
+        prior_own_labels = {lbl for lbl, rep in observations[:-1] if rep == reporter_id_hash}
+        reporter_flipped = (current_label != earliest_label) or (
+            bool(prior_own_labels) and current_label not in prior_own_labels
+        )
 
         alert = self._store.save_poisoning_alert(
             tenant_id=tenant_id,
@@ -166,4 +178,4 @@ class ReportingService:
         )
         if self._on_poisoning_alert is not None:
             self._on_poisoning_alert(alert)
-        return alert
+        return alert, reporter_flipped

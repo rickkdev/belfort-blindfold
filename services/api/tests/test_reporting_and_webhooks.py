@@ -301,6 +301,22 @@ def test_coordinated_label_flip_poisoning_alert() -> None:
     assert trust_r3.flip_violations == 1
     assert trust_r3.trust_score < 0.7
 
+    # Consistent reporter r1 repeating its original label must NOT be penalized
+    r1_before = app.state.store.get_reporter_trust(tenant_id, _reporter_hash("r1"))
+    assert r1_before is not None
+    assert (
+        client.post(
+            "/v1/reports",
+            headers=headers,
+            json=_report_payload(msg, label="phishing", reporter="r1"),
+        ).status_code
+        == 202
+    )
+    r1_after = app.state.store.get_reporter_trust(tenant_id, _reporter_hash("r1"))
+    assert r1_after is not None
+    assert r1_after.flip_violations == 0
+    assert r1_after.trust_score >= r1_before.trust_score
+
 
 def test_webhook_signing_verification_and_delivery() -> None:
     secret = "whsec_test_secret_123"
