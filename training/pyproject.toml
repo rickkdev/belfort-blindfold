@@ -1,0 +1,35 @@
+[project]
+name = "blindfold-training"
+version = "0.1.0"
+description = "Offline training, poisoning defenses, evaluation, versioning, rollback, and shadow deploy pipeline for Blindfold."
+requires-python = ">=3.12"
+dependencies = [
+  "blindfold-contracts",
+  "blindfold-mock-eml",
+  "numpy>=2.0,<3",
+  "pydantic>=2.9,<3",
+]
+
+[project.optional-dependencies]
+ml = [
+  "scikit-learn>=1.5",
+  "sentence-transformers>=3.0",
+  "torch>=2.5",
+]
+compile = [
+  "belfort-ml==0.3.0",
+]
+
+[project.scripts]
+blindfold-train = "blindfold_training.cli:main"
+
+[tool.uv.sources]
+blindfold-contracts = { workspace = true }
+blindfold-mock-eml = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/blindfold_training"]

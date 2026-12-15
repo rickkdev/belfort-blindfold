@@ -3,7 +3,13 @@ name = "belfort-blindfold"
 version = "0.1.0"
 description = "Encrypted spam and phishing scoring API on Belfort eML (monorepo root)."
 requires-python = ">=3.12"
-dependencies = ["blindfold-api", "blindfold-contracts", "blindfold-mock-eml", "blindfold-sdk"]
+dependencies = [
+  "blindfold-api",
+  "blindfold-contracts",
+  "blindfold-mock-eml",
+  "blindfold-sdk",
+  "blindfold-training",
+]
 
 [dependency-groups]
 dev = [
@@ -20,13 +26,20 @@ dev = [
 package = false
 
 [tool.uv.workspace]
-members = ["packages/contracts-py", "services/api", "services/mock-eml", "sdks/python"]
+members = [
+  "packages/contracts-py",
+  "services/api",
+  "services/mock-eml",
+  "sdks/python",
+  "training",
+]
 
 [tool.uv.sources]
 blindfold-api = { workspace = true }
 blindfold-contracts = { workspace = true }
 blindfold-mock-eml = { workspace = true }
 blindfold-sdk = { workspace = true }
+blindfold-training = { workspace = true }
 
 [tool.ruff]
 line-length = 100
@@ -49,13 +62,21 @@ files = [
   "services/mock-eml/tests",
   "sdks/python/src",
   "sdks/python/tests",
+  "training/src",
+  "training/tests",
 ]
 
 [[tool.mypy.overrides]]
-module = ["openapi_spec_validator.*"]
+module = ["openapi_spec_validator.*", "torch.*", "belfort_ml.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-testpaths = ["packages/contracts-py/tests", "services/api/tests", "services/mock-eml/tests", "sdks/python/tests"]
+testpaths = [
+  "packages/contracts-py/tests",
+  "services/api/tests",
+  "services/mock-eml/tests",
+  "sdks/python/tests",
+  "training/tests",
+]
 addopts = "-q --import-mode=importlib"
 filterwarnings = ["ignore:Using `httpx` with"]
