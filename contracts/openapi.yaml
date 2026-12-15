@@ -1,0 +1,796 @@
+openapi: 3.1.0
+info:
+  title: Blindfold API
+  version: 0.1.0
+  summary: Encrypted spam and phishing scoring. The server never sees unreported message content.
+  description: |
+    Every integrating app is a tenant. Tenants authenticate with API keys sent as
+    `Authorization: Bearer <secret>` and can only read their own keys, reports and usage.
+
+    Scoring flow: the client embeds a message locally with the pinned embedder
+    (`sentence-transformers/all-MiniLM-L6-v2`, 384 dims), encrypts the embedding,
+    and calls `POST /v1/score`. The encrypted head `Linear(384, 32) -> x^2 -> Linear(32, 1)`
+    returns one raw logit, still encrypted. Sigmoid and thresholding run on the client
+    after decryption.
+
+    In dev the scorer is the local mock in `services/mock-eml` (ciphertext encoding
+    `mock-v1`, see `contracts/mock-ciphertext.md`). It is not encryption; never use it
+    with real user data.
+
+    Payload limits are listed in `x-blindfold-limits` and enforced as `maxLength` on the
+    fields below. A request over a limit fails with `413 payload_too_large`.
+  x-blindfold-limits:
+    max_ciphertext_bytes: 8388608
+    max_ciphertext_base64_chars: 11184812
+    max_score_request_bytes: 12582912
+    max_report_message_chars: 65536
+    max_report_request_bytes: 393216
+    max_default_request_bytes: 65536
+    reports_page_size_max: 100
+  x-blindfold-model:
+    embedder: sentence-transformers/all-MiniLM-L6-v2
+    embedder_revision: 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+    embedder_license: Apache-2.0
+    embedding_dim: 384
+    embedder_max_tokens: 256
+    head: square_mlp
+    hidden_dim: 32
+    output: logit
+servers:
+  - url: http://localhost:8000
+    description: Local dev (API or the mock scorer app)
+security:
+  - ApiKeyAuth: []
+tags:
+  - name: onboarding
+  - name: keys
+  - name: scoring
+  - name: reports
+  - name: meta
+paths:
+  /v1/health:
+    get:
+      tags: [meta]
+      operationId: getHealth
+      security: []
+      responses:
+        "200":
+          description: Service is up.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+              example: { status: ok, scorer_backend: mock, api_version: 0.1.0 }
+  /v1/signup:
+    post:
+      tags: [onboarding]
+      operationId: signup
+      summary: Create a tenant on the free tier and get its first API key.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SignupRequest" }
+            example: { email: dev@example.com, app_name: Example Mail }
+      responses:
+        "201":
+          description: Tenant created. `secret` is shown once and stored only as a hash.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SignupResponse" }
+              example:
+                tenant_id: tn_01hzy3d5k8w2q9r7m4c6b0a1xe
+                tier: free
+                api_key:
+                  key:
+                    key_id: key_01hzy3d5k8w2q9r7m4c6b0a1xf
+                    prefix: bfk_live_8Hq2
+                    created_at: "2026-12-15T10:00:00Z"
+                    last_used_at: null
+                    expires_at: null
+                    revoked_at: null
+                  secret: bfk_live_8Hq2xY3vR9mN1pL6sT4wK0dZ7cB5aE2fG
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /v1/keys:
+    get:
+      tags: [keys]
+      operationId: listKeys
+      responses:
+        "200":
+          description: The tenant's API keys (never the secrets).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiKeyList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [keys]
+      operationId: createKey
+      responses:
+        "201":
+          description: New key. `secret` is shown once.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiKeyCreated" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /v1/keys/{key_id}/rotate:
+    post:
+      tags: [keys]
+      operationId: rotateKey
+      summary: Issue a replacement key; the old one keeps working for the grace period.
+      parameters:
+        - $ref: "#/components/parameters/KeyId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RotateKeyRequest" }
+            example: { grace_period_seconds: 3600 }
+      responses:
+        "200":
+          description: Rotated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RotateKeyResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/keys/{key_id}:
+    delete:
+      tags: [keys]
+      operationId: revokeKey
+      parameters:
+        - $ref: "#/components/parameters/KeyId"
+      responses:
+        "204":
+          description: Revoked immediately.
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/usage:
+    get:
+      tags: [onboarding]
+      operationId: getUsage
+      responses:
+        "200":
+          description: Usage in the current billing period.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Usage" }
+              example:
+                tenant_id: tn_01hzy3d5k8w2q9r7m4c6b0a1xe
+                tier: free
+                period_start: "2026-12-01T00:00:00Z"
+                period_end: "2027-01-01T00:00:00Z"
+                score: { used: 120, limit: 10000 }
+                report: { used: 3, limit: 1000 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/models:
+    get:
+      tags: [scoring]
+      operationId: listModels
+      responses:
+        "200":
+          description: Model versions the scorer serves, and which one is live.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/key-sets:
+    post:
+      tags: [scoring]
+      operationId: createKeySet
+      summary: Register a client's encryption key set for one model version.
+      description: |
+        Against real eML the response carries `eml_client_token`, with which the client
+        uploads its evaluation keys to Belfort itself. Against the mock the client sends
+        `mock_evaluation_key` here instead; the eML backend rejects that field.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/KeySetCreateRequest" }
+            example:
+              model_version: square384@0.1.0
+              label: device-42
+              mock_evaluation_key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+      responses:
+        "201":
+          description: Key set created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/KeySet" }
+              example:
+                key_set_id: ks_3f9a1c0e5b7d4a2c8e6f1b3d5a7c9e0f
+                model_version: square384@0.1.0
+                status: ready
+                created_at: "2026-12-15T10:00:00Z"
+                expires_at: "2026-12-16T10:00:00Z"
+                eml_client_token: null
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/ModelVersionMismatch" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+  /v1/score:
+    post:
+      tags: [scoring]
+      operationId: score
+      summary: Score one encrypted embedding; returns one encrypted logit.
+      description: |
+        The server never logs, stores or inspects `ciphertext` beyond its size.
+        Batch size is 1. Decrypt, then apply sigmoid and the threshold on the client.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ScoreRequest" }
+            example:
+              model_version: square384@0.1.0
+              key_set_id: ks_3f9a1c0e5b7d4a2c8e6f1b3d5a7c9e0f
+              ciphertext_encoding: mock-v1
+              ciphertext: QkJNMQEAAYA=
+      responses:
+        "200":
+          description: Encrypted score.
+          headers:
+            RateLimit-Limit: { $ref: "#/components/headers/RateLimitLimit" }
+            RateLimit-Remaining: { $ref: "#/components/headers/RateLimitRemaining" }
+            RateLimit-Reset: { $ref: "#/components/headers/RateLimitReset" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScoreResponse" }
+              example:
+                request_id: req_01hzy3d5k8w2q9r7m4c6b0a1xg
+                model_version: square384@0.1.0
+                key_set_id: ks_3f9a1c0e5b7d4a2c8e6f1b3d5a7c9e0f
+                ciphertext_encoding: mock-v1
+                ciphertext: QkJNMQIAAAE=
+                latency_ms: 4
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/ModelVersionMismatch" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/InvalidCiphertext" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/ScorerUnavailable" }
+  /v1/reports:
+    post:
+      tags: [reports]
+      operationId: createReport
+      summary: Report a message the end user explicitly chose to share.
+      description: |
+        The message is sent in plaintext by design. Requests without `consent: true`
+        fail with `consent_required`. Rate limited per API key and per `reporter_id_hash`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReportRequest" }
+            example:
+              message: "You won a prize! Claim at http://example.test/claim"
+              label: spam
+              consent: true
+              reported_at: "2026-12-15T10:00:00Z"
+              client_model_version: square384@0.1.0
+              embedder_version: all-MiniLM-L6-v2@1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+              reporter_id_hash: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+      responses:
+        "202":
+          description: Accepted into the tenant's labelled store.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReportAccepted" }
+              example:
+                report_id: rp_01hzy3d5k8w2q9r7m4c6b0a1xh
+                deduplicated: false
+                received_at: "2026-12-15T10:00:01Z"
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "#/components/responses/ConsentRequired" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    get:
+      tags: [reports]
+      operationId: listReports
+      summary: Pull the tenant's own reports, newest first.
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string, maxLength: 512 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        "200":
+          description: One page of reports.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReportPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+webhooks:
+  reportCreated:
+    post:
+      summary: Sent to a tenant's webhook URL when one of its reports is stored.
+      description: |
+        Signed with the tenant's webhook secret: `Blindfold-Signature: t=<unix>,v1=<hex>`,
+        where `v1 = HMAC-SHA256(secret, "<t>.<raw body>")`.
+      parameters:
+        - name: Blindfold-Signature
+          in: header
+          required: true
+          schema: { type: string, pattern: "^t=\\d+,v1=[0-9a-f]{64}$" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReportWebhookEvent" }
+      responses:
+        "2XX":
+          description: Delivered.
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: http
+      scheme: bearer
+      description: Tenant API key (`bfk_live_...`). Stored only as a hash.
+  parameters:
+    KeyId:
+      name: key_id
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/KeyId" }
+  headers:
+    RateLimitLimit:
+      schema: { type: integer }
+    RateLimitRemaining:
+      schema: { type: integer }
+    RateLimitReset:
+      description: Seconds until the window resets.
+      schema: { type: integer }
+    RetryAfter:
+      description: Seconds to wait before retrying.
+      schema: { type: integer }
+  responses:
+    InvalidRequest:
+      description: The request body or parameters are invalid.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            {
+              error:
+                {
+                  code: invalid_request,
+                  message: "label: must be one of spam, phishing, not_spam",
+                  request_id: req_x,
+                },
+            }
+    Unauthorized:
+      description: Missing, invalid, expired or revoked API key.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: unauthorized, message: Invalid API key, request_id: req_x } }
+    NotFound:
+      description: Not found in this tenant (other tenants' resources are also reported as not found).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: not_found, message: Unknown key_set_id, request_id: req_x } }
+    Conflict:
+      description: Conflicts with existing state.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            { error: { code: conflict, message: Email already registered, request_id: req_x } }
+    ModelVersionMismatch:
+      description: The model version is unknown or does not match the key set's.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            error:
+              code: model_version_mismatch
+              message: Key set was registered for square384@0.1.0
+              request_id: req_x
+              details: { live_model_version: square384@0.1.0 }
+    PayloadTooLarge:
+      description: Body or a field exceeds the limits in `x-blindfold-limits`.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            {
+              error:
+                {
+                  code: payload_too_large,
+                  message: ciphertext exceeds 8388608 bytes,
+                  request_id: req_x,
+                },
+            }
+    InvalidCiphertext:
+      description: Ciphertext is malformed, for another key set, or the wrong shape.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            {
+              error:
+                {
+                  code: invalid_ciphertext,
+                  message: Ciphertext key fingerprint does not match key set,
+                  request_id: req_x,
+                },
+            }
+    ConsentRequired:
+      description: "The report did not carry `consent: true`."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            {
+              error:
+                {
+                  code: consent_required,
+                  message: Reports require consent=true,
+                  request_id: req_x,
+                },
+            }
+    RateLimited:
+      description: Rate limit or free-tier quota exceeded.
+      headers:
+        Retry-After: { $ref: "#/components/headers/RetryAfter" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: rate_limited, message: Too many requests, request_id: req_x } }
+    ScorerUnavailable:
+      description: The encrypted scorer (eML deploy or mock) is not reachable.
+      headers:
+        Retry-After: { $ref: "#/components/headers/RetryAfter" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            {
+              error:
+                {
+                  code: scorer_unavailable,
+                  message: No deploy holds this key set,
+                  request_id: req_x,
+                },
+            }
+  schemas:
+    ErrorCode:
+      type: string
+      enum:
+        - invalid_request
+        - unauthorized
+        - forbidden
+        - not_found
+        - conflict
+        - payload_too_large
+        - unsupported_media_type
+        - invalid_ciphertext
+        - model_version_mismatch
+        - key_set_not_ready
+        - consent_required
+        - rate_limited
+        - quota_exceeded
+        - scorer_unavailable
+        - internal_error
+    ErrorBody:
+      type: object
+      additionalProperties: false
+      required: [code, message, request_id]
+      properties:
+        code: { $ref: "#/components/schemas/ErrorCode" }
+        message: { type: string, maxLength: 1024 }
+        request_id: { type: string, maxLength: 64 }
+        details:
+          type: object
+          additionalProperties: true
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error: { $ref: "#/components/schemas/ErrorBody" }
+    TenantId:
+      type: string
+      pattern: "^tn_[0-9a-z]{26}$"
+    KeyId:
+      type: string
+      pattern: "^key_[0-9a-z]{26}$"
+    KeySetId:
+      type: string
+      pattern: "^ks_[0-9a-f]{32}$"
+    ModelVersion:
+      description: "`<head>@<semver>`, e.g. `square384@0.1.0`."
+      type: string
+      pattern: "^[a-z0-9]+(-[a-z0-9]+)*@[0-9]+\\.[0-9]+\\.[0-9]+$"
+      maxLength: 64
+    Tier:
+      type: string
+      enum: [free, early_access]
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status, scorer_backend, api_version]
+      properties:
+        status: { type: string, enum: [ok, degraded] }
+        scorer_backend: { $ref: "#/components/schemas/ScorerBackend" }
+        api_version: { type: string, maxLength: 32 }
+    ScorerBackend:
+      type: string
+      enum: [mock, eml]
+    SignupRequest:
+      type: object
+      additionalProperties: false
+      required: [email, app_name]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        app_name: { type: string, minLength: 1, maxLength: 100 }
+    ApiKey:
+      type: object
+      additionalProperties: false
+      required: [key_id, prefix, created_at, last_used_at, expires_at, revoked_at]
+      properties:
+        key_id: { $ref: "#/components/schemas/KeyId" }
+        prefix:
+          { type: string, description: First characters of the secret, for display., maxLength: 16 }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: [string, "null"], format: date-time }
+        expires_at: { type: [string, "null"], format: date-time }
+        revoked_at: { type: [string, "null"], format: date-time }
+    ApiKeyCreated:
+      type: object
+      additionalProperties: false
+      required: [key, secret]
+      properties:
+        key: { $ref: "#/components/schemas/ApiKey" }
+        secret: { type: string, pattern: "^bfk_(live|test)_[A-Za-z0-9]{32,64}$" }
+    ApiKeyList:
+      type: object
+      additionalProperties: false
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          items: { $ref: "#/components/schemas/ApiKey" }
+    SignupResponse:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, tier, api_key]
+      properties:
+        tenant_id: { $ref: "#/components/schemas/TenantId" }
+        tier: { $ref: "#/components/schemas/Tier" }
+        api_key: { $ref: "#/components/schemas/ApiKeyCreated" }
+    RotateKeyRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        grace_period_seconds: { type: integer, minimum: 0, maximum: 604800, default: 3600 }
+    RotateKeyResponse:
+      type: object
+      additionalProperties: false
+      required: [new_key, previous_key_id, previous_key_expires_at]
+      properties:
+        new_key: { $ref: "#/components/schemas/ApiKeyCreated" }
+        previous_key_id: { $ref: "#/components/schemas/KeyId" }
+        previous_key_expires_at: { type: string, format: date-time }
+    UsageCounter:
+      type: object
+      additionalProperties: false
+      required: [used, limit]
+      properties:
+        used: { type: integer, minimum: 0 }
+        limit: { type: [integer, "null"], minimum: 0, description: null means no cap. }
+    Usage:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, tier, period_start, period_end, score, report]
+      properties:
+        tenant_id: { $ref: "#/components/schemas/TenantId" }
+        tier: { $ref: "#/components/schemas/Tier" }
+        period_start: { type: string, format: date-time }
+        period_end: { type: string, format: date-time }
+        score: { $ref: "#/components/schemas/UsageCounter" }
+        report: { $ref: "#/components/schemas/UsageCounter" }
+    CiphertextEncoding:
+      description: "`mock-v1` is the local mock (not encryption). `belfort-eml` is an opaque eML CKKS ciphertext."
+      type: string
+      enum: [mock-v1, belfort-eml]
+    EmbedderSpec:
+      type: object
+      additionalProperties: false
+      required: [name, revision, license, dimensions, max_tokens, normalized]
+      properties:
+        name: { type: string, const: sentence-transformers/all-MiniLM-L6-v2 }
+        revision: { type: string, pattern: "^[0-9a-f]{40}$" }
+        license: { type: string, const: Apache-2.0 }
+        dimensions: { type: integer, const: 384 }
+        max_tokens: { type: integer, const: 256 }
+        normalized: { type: boolean, const: true }
+    HeadSpec:
+      description: "`Linear(input_dim, hidden_dim) -> x^2 -> Linear(hidden_dim, 1)`, returning a raw logit."
+      type: object
+      additionalProperties: false
+      required: [architecture, input_dim, hidden_dim, activation, output]
+      properties:
+        architecture: { type: string, const: square_mlp }
+        input_dim: { type: integer, const: 384 }
+        hidden_dim: { type: integer, const: 32 }
+        activation: { type: string, const: square }
+        output: { type: string, const: logit }
+    ModelStatus:
+      type: string
+      enum: [live, shadow, retired]
+    ModelInfo:
+      type: object
+      additionalProperties: false
+      required: [model_version, status, embedder, head, ciphertext_encodings, created_at]
+      properties:
+        model_version: { $ref: "#/components/schemas/ModelVersion" }
+        status: { $ref: "#/components/schemas/ModelStatus" }
+        embedder: { $ref: "#/components/schemas/EmbedderSpec" }
+        head: { $ref: "#/components/schemas/HeadSpec" }
+        ciphertext_encodings:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/CiphertextEncoding" }
+        created_at: { type: string, format: date-time }
+    ModelList:
+      type: object
+      additionalProperties: false
+      required: [live_model_version, models]
+      properties:
+        live_model_version: { $ref: "#/components/schemas/ModelVersion" }
+        models:
+          type: array
+          items: { $ref: "#/components/schemas/ModelInfo" }
+    KeySetStatus:
+      type: string
+      enum: [awaiting_keys, ready, failed, released]
+    KeySetCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [model_version]
+      properties:
+        model_version: { $ref: "#/components/schemas/ModelVersion" }
+        label: { type: [string, "null"], maxLength: 100 }
+        mock_evaluation_key:
+          description: Mock backend only. Base64 of the 32-byte mock key (see contracts/mock-ciphertext.md).
+          type: [string, "null"]
+          maxLength: 44
+    KeySet:
+      type: object
+      additionalProperties: false
+      required: [key_set_id, model_version, status, created_at, expires_at, eml_client_token]
+      properties:
+        key_set_id: { $ref: "#/components/schemas/KeySetId" }
+        model_version: { $ref: "#/components/schemas/ModelVersion" }
+        status: { $ref: "#/components/schemas/KeySetStatus" }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        eml_client_token:
+          description: eML backend only. Token the client uses to upload its evaluation keys to Belfort.
+          type: [string, "null"]
+          maxLength: 4096
+    ScoreRequest:
+      type: object
+      additionalProperties: false
+      required: [model_version, key_set_id, ciphertext_encoding, ciphertext]
+      properties:
+        model_version: { $ref: "#/components/schemas/ModelVersion" }
+        key_set_id: { $ref: "#/components/schemas/KeySetId" }
+        ciphertext_encoding: { $ref: "#/components/schemas/CiphertextEncoding" }
+        ciphertext:
+          description: Standard base64 (with padding) of the encrypted 384-dim embedding.
+          type: string
+          minLength: 4
+          maxLength: 11184812
+          contentEncoding: base64
+    ScoreResponse:
+      type: object
+      additionalProperties: false
+      required: [request_id, model_version, key_set_id, ciphertext_encoding, ciphertext, latency_ms]
+      properties:
+        request_id: { type: string, maxLength: 64 }
+        model_version: { $ref: "#/components/schemas/ModelVersion" }
+        key_set_id: { $ref: "#/components/schemas/KeySetId" }
+        ciphertext_encoding: { $ref: "#/components/schemas/CiphertextEncoding" }
+        ciphertext:
+          description: Standard base64 of the encrypted logit (one value).
+          type: string
+          maxLength: 11184812
+          contentEncoding: base64
+        latency_ms: { type: integer, minimum: 0 }
+    ReportLabel:
+      type: string
+      enum: [spam, phishing, not_spam]
+    ReportRequest:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          message,
+          label,
+          consent,
+          reported_at,
+          client_model_version,
+          embedder_version,
+          reporter_id_hash,
+        ]
+      properties:
+        message: { type: string, minLength: 1, maxLength: 65536 }
+        label: { $ref: "#/components/schemas/ReportLabel" }
+        consent:
+          description: Must be true, set by the host app after an explicit user action.
+          type: boolean
+        reported_at: { type: string, format: date-time }
+        client_model_version: { $ref: "#/components/schemas/ModelVersion" }
+        embedder_version: { type: string, maxLength: 128 }
+        reporter_id_hash:
+          description: Lowercase hex SHA-256 of a tenant-scoped reporter id. Never the raw id.
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+    ReportAccepted:
+      type: object
+      additionalProperties: false
+      required: [report_id, deduplicated, received_at]
+      properties:
+        report_id: { type: string, pattern: "^rp_[0-9a-z]{26}$" }
+        deduplicated:
+          {
+            type: boolean,
+            description: True if an identical normalized message was already stored.,
+          }
+        received_at: { type: string, format: date-time }
+    StoredReport:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          report_id,
+          message,
+          label,
+          reported_at,
+          received_at,
+          client_model_version,
+          embedder_version,
+          reporter_id_hash,
+        ]
+      properties:
+        report_id: { type: string, pattern: "^rp_[0-9a-z]{26}$" }
+        message: { type: string, maxLength: 65536 }
+        label: { $ref: "#/components/schemas/ReportLabel" }
+        reported_at: { type: string, format: date-time }
+        received_at: { type: string, format: date-time }
+        client_model_version: { $ref: "#/components/schemas/ModelVersion" }
+        embedder_version: { type: string, maxLength: 128 }
+        reporter_id_hash: { type: string, pattern: "^[0-9a-f]{64}$" }
+    ReportPage:
+      type: object
+      additionalProperties: false
+      required: [reports, next_cursor]
+      properties:
+        reports:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/StoredReport" }
+        next_cursor: { type: [string, "null"], maxLength: 512 }
+    ReportWebhookEvent:
+      type: object
+      additionalProperties: false
+      required: [event_id, type, created_at, tenant_id, report]
+      properties:
+        event_id: { type: string, maxLength: 64 }
+        type: { type: string, const: report.created }
+        created_at: { type: string, format: date-time }
+        tenant_id: { $ref: "#/components/schemas/TenantId" }
+        report: { $ref: "#/components/schemas/StoredReport" }

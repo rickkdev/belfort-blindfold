@@ -1,3 +1,9 @@
 .classifier-eval/
 .venv/
 __pycache__/
+
+node_modules/
+dist/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/

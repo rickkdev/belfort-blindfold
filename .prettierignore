@@ -1,0 +1,8 @@
+node_modules
+dist
+.venv
+**/generated/**
+contracts/test-vectors
+docs
+uv.lock
+package-lock.json
