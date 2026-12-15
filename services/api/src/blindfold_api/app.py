@@ -49,6 +49,7 @@ from .store import (
     KeyNotFoundError,
     KeyRevokedError,
     PoisoningAlert,
+    billing_period,
 )
 from .webhooks import WebhookDispatcher
 
@@ -401,10 +402,12 @@ def create_app(
             raise ApiError(ErrorCode.KEY_SET_NOT_READY, "Key set is not ready or expired")
 
         if not db.check_and_increment_usage(auth.tenant_id, auth.tier, "score", now):
+            _, period_end = billing_period(now)
+            retry_after = max(1, int((period_end - now).total_seconds()))
             raise ApiError(
                 ErrorCode.QUOTA_EXCEEDED,
                 "Monthly score quota exceeded",
-                headers={"Retry-After": "3600"},
+                headers={"Retry-After": str(retry_after)},
             )
 
         # Log only metadata and ciphertext byte length — never the ciphertext itself.
@@ -467,10 +470,12 @@ def create_app(
 
         now = now_fn()
         if not db.check_and_increment_usage(auth.tenant_id, auth.tier, "report", now):
+            _, period_end = billing_period(now)
+            retry_after = max(1, int((period_end - now).total_seconds()))
             raise ApiError(
                 ErrorCode.QUOTA_EXCEEDED,
                 "Monthly report quota exceeded",
-                headers={"Retry-After": "3600"},
+                headers={"Retry-After": str(retry_after)},
             )
 
         try:

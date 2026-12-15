@@ -169,9 +169,13 @@ def test_score_rate_limit_and_free_tier_quota() -> None:
     assert _error_code(third) == "rate_limited"
     assert "retry-after" in third.headers
 
-    # Test monthly free-tier quota
+    # Test monthly free-tier quota (2 hours before next UTC month -> Retry-After: 7200)
+    quota_now = datetime(2026, 12, 31, 22, 0, 0, tzinfo=UTC)
     client_q = TestClient(
-        create_app(settings=ApiSettings(free_tier_score_limit=1, score_rpm_per_key=100))
+        create_app(
+            settings=ApiSettings(free_tier_score_limit=1, score_rpm_per_key=100),
+            clock=lambda: quota_now,
+        )
     )
     _, headers_q = _signup_headers(client_q, "quota@example.com")
     ks_q = _register_key_set(client_q, headers_q, seed)
@@ -180,6 +184,7 @@ def test_score_rate_limit_and_free_tier_quota() -> None:
     over = client_q.post("/v1/score", headers=headers_q, json=payload_q)
     assert over.status_code == 429
     assert _error_code(over) == "quota_exceeded"
+    assert over.headers["retry-after"] == "7200"
 
 
 def test_score_error_codes_and_payload_limits() -> None:
