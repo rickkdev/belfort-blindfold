@@ -471,7 +471,7 @@ class ApiStore:
         with self._lock:
             row = self._conn.execute(
                 """
-                SELECT key_id, revoked_at FROM api_keys
+                SELECT key_id, expires_at, revoked_at FROM api_keys
                 WHERE key_id = ? AND tenant_id = ?
                 """,
                 (key_id, tenant_id),
@@ -479,6 +479,9 @@ class ApiStore:
             if row is None:
                 raise KeyNotFoundError(key_id)
             if row["revoked_at"] is not None:
+                raise KeyRevokedError(key_id)
+            existing_exp = _parse_optional_iso(row["expires_at"])
+            if existing_exp is not None and now >= existing_exp:
                 raise KeyRevokedError(key_id)
             self._conn.execute(
                 "UPDATE api_keys SET expires_at = ? WHERE key_id = ? AND tenant_id = ?",

@@ -108,6 +108,12 @@ def test_key_lifecycle_create_rotate_grace_period_and_revoke() -> None:
     assert client.get("/v1/keys", headers=auth_old).status_code == 401
     assert client.get("/v1/keys", headers=auth_new).status_code == 200
 
+    # Rotating an already-expired key must fail and must not reactivate it
+    expired_rot = client.post(f"/v1/keys/{old_id}/rotate", headers=auth_new)
+    assert expired_rot.status_code == 409
+    assert _error_code(expired_rot) == "conflict"
+    assert client.get("/v1/keys", headers=auth_old).status_code == 401
+
     # Rotate with omitted body uses default 3600s grace period
     default_rot = client.post(f"/v1/keys/{rotated.new_key.key.key_id}/rotate", headers=auth_new)
     assert default_rot.status_code == 200
