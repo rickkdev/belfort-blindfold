@@ -111,7 +111,10 @@ export class TransformersJsEmbedder implements Embedder {
           extractor.tokenizer.model_max_length = this.maxTokens;
         }
         return extractor;
-      })();
+      })().catch((err: unknown) => {
+        this.extractorPromise = undefined;
+        throw err;
+      });
     }
     return this.extractorPromise;
   }
