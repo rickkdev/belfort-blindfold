@@ -7,8 +7,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-from blindfold_mock_eml.scorer import MockEmlScorer
-
 from .data import (
     load_honeypot_inbox,
     load_phishing_email_csv,
@@ -143,20 +141,12 @@ def main(argv: list[str] | None = None) -> int:
         belfort_python=args.belfort_python,
     )
     pipeline = TrainingPipeline(registry, embedder, config=cfg)
-    live_scorer = None
-    if not args.no_promote and cfg.head_kind is HeadKind.SQUARE_MLP:
-        live = registry.get_live_manifest()
-        if live is not None:
-            live_scorer = MockEmlScorer(
-                head=registry.load_square_head(live.model_version),
-                model_version=live.model_version,
-            )
     result = pipeline.run(
         public_samples=public_samples,
         public_sources=public_sources,
         tenant_reports=reports,
         tenant_pool_config=pool_cfg,
-        live_scorer=live_scorer,
+        shadow_with_registry=True,
         auto_promote=not args.no_promote,
     )
     print(
