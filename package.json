@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "packages/contracts-ts"
+    "packages/contracts-ts",
+    "sdks/typescript"
   ],
   "engines": {
     "node": ">=20"
