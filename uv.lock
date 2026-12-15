@@ -11,6 +11,7 @@ members = [
     "belfort-blindfold",
     "blindfold-contracts",
     "blindfold-mock-eml",
+    "blindfold-sdk",
     "blindfold-training",
 ]
 
@@ -125,6 +126,7 @@ source = { virtual = "." }
 dependencies = [
     { name = "blindfold-contracts" },
     { name = "blindfold-mock-eml" },
+    { name = "blindfold-sdk" },
     { name = "blindfold-training" },
 ]
 
@@ -143,6 +145,7 @@ dev = [
 requires-dist = [
     { name = "blindfold-contracts", editable = "packages/contracts-py" },
     { name = "blindfold-mock-eml", editable = "services/mock-eml" },
+    { name = "blindfold-sdk", editable = "sdks/python" },
     { name = "blindfold-training", editable = "training" },
 ]
 
@@ -232,6 +235,28 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.115,<1" },
     { name = "uvicorn", specifier = ">=0.32" },
 ]
+
+[[package]]
+name = "blindfold-sdk"
+version = "0.1.0"
+source = { editable = "sdks/python" }
+dependencies = [
+    { name = "blindfold-contracts" },
+    { name = "httpx" },
+]
+
+[package.optional-dependencies]
+local-embedder = [
+    { name = "sentence-transformers" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "blindfold-contracts", editable = "packages/contracts-py" },
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "sentence-transformers", marker = "extra == 'local-embedder'", specifier = ">=3.0" },
+]
+provides-extras = ["local-embedder"]
 
 [[package]]
 name = "blindfold-training"
