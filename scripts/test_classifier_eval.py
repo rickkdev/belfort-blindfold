@@ -84,6 +84,13 @@ class ClassifierEvaluationTest(unittest.TestCase):
                           b"<head><title>ignored</title><body><p>body text</p></body>")
         self.assertEqual(body.strip(), "body text")
 
+    def test_blank_plain_part_falls_back_to_html(self):
+        message = (b"Content-Type: multipart/alternative; boundary=x\r\n\r\n"
+                   b"--x\r\nContent-Type: text/plain\r\n\r\n%s\r\n"
+                   b"--x\r\nContent-Type: text/html\r\n\r\n<p>HTML body</p>\r\n--x--\r\n")
+        self.assertEqual(email_body(message % b"  ").strip(), "HTML body")
+        self.assertEqual(email_body(message % b"plain body"), "plain body")
+
     def test_projection_and_models_keep_fixed_float_input(self):
         vectors = np.random.default_rng(5).normal(size=(5, 384)).astype(np.float32)
         for dimensions in (384, 128, 64):

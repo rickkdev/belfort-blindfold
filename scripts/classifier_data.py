@@ -71,15 +71,23 @@ def visible_html(text):
     return "".join(parser.chunks)
 
 
+def decode_text(body):
+    try:
+        return body.get_content(errors="replace")
+    except (LookupError, ValueError):
+        return (body.get_payload(decode=True) or b"").decode("utf-8", errors="replace")
+
+
 def email_body(raw):
     message = BytesParser(policy=policy.default).parsebytes(raw)
     body = message.get_body(preferencelist=("plain", "html"))
     if body is None:
         return ""
-    try:
-        text = body.get_content(errors="replace")
-    except (LookupError, ValueError):
-        text = (body.get_payload(decode=True) or b"").decode("utf-8", errors="replace")
+    text = decode_text(body)
+    if body.get_content_type() == "text/plain" and not text.strip():
+        html = message.get_body(preferencelist=("html",))
+        if html is not None:
+            return visible_html(decode_text(html))
     return visible_html(text) if body.get_content_type() == "text/html" else text
 
 
