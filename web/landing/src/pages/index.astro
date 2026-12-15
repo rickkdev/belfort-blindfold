@@ -5,20 +5,26 @@ import { MAX_TEXT_LENGTH } from "../server/mock-score-features.mjs";
 
 const repository = "https://github.com/rickkdev/belfort-blindfold";
 const benchmarkUrl = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/benchmark/`;
+const benchmarkStats = [
+  { value: "40 ms", label: "CKKS SDK inference p50 (GPU deployment)" },
+  { value: "0/40", label: "CKKS parity flips · 7.65e-6 max logit difference" },
+  { value: "15.88 MiB", label: "CKKS evaluation key" },
+  { value: "0.9918", label: "Plaintext ROC-AUC · 10,000 held-out emails" },
+];
 const showScoreTester = !process.env.PAGES_BASE_PATH;
 const examples = [
   {
-    label: "Phishing email",
-    channel: "email",
-    text: "Urgent: Your account has been suspended. Verify your account information and password immediately at https://example.invalid/verify to restore access.",
+    label: "Phishing DM",
+    channel: "sms",
+    text: "Support here: your account is about to be locked. Confirm your login at https://example.invalid/verify to keep access.",
   },
   {
-    label: "Benign email",
-    channel: "email",
-    text: "Hi Sam, can we move our project meeting to Thursday afternoon? I'll bring the updated notes. Thanks!",
+    label: "Payment scam",
+    channel: "sms",
+    text: "Your refund is ready. Send a payment first to release it.",
   },
   {
-    label: "Benign SMS",
+    label: "Normal chat",
     channel: "sms",
     text: "Running a few minutes late. See you at the cafe soon!",
   },
@@ -49,7 +55,7 @@ const useCases = [
   {
     title: "End-to-end encrypted (E2EE) messaging",
     detail:
-      "Score spam and phishing in chats like Signal, WhatsApp, Proton-to-Proton, and Matrix without sending message text to the scoring service.",
+      "Score messages with phishing links, credential theft attempts, or malware lures in chats like Signal, WhatsApp, Proton-to-Proton, and Matrix without sending message text to the scoring service.",
   },
   {
     title: "Crypto wallet chats",
@@ -59,7 +65,7 @@ const useCases = [
   {
     title: "Neobank and P2P payment chats",
     detail:
-      "Score suspicious payment requests and impersonation messages in apps like Revolut Chat, Cash App, and Venmo.",
+      "Score fake payment or refund requests and impersonation messages in apps like Revolut Chat, Cash App, and Venmo.",
   },
   {
     title: "Private banking and trading portals",
@@ -96,9 +102,32 @@ const useCases = [
       During scoring, message text stays on the device and classifier weights stay on the server.
     </p>
     <p class="mt-4">
+      Examples include phishing links, malware or trojan lures, credential theft, impersonation, and
+      fake payment or refund requests.
+    </p>
+    <p class="mt-4">
       <a class="text-link" href="#reporting">Opt-in spam reports</a> help the filter learn from new scams
       without sharing unreported messages.
     </p>
+    <a
+      id="hero-benchmark"
+      class="mt-6 block border border-line bg-panel p-4 hover:border-acid"
+      href={benchmarkUrl}
+    >
+      <span class="eyebrow block"
+        >CKKS and plaintext benchmarks <span aria-hidden="true">↗</span></span
+      >
+      <span class="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+        {
+          benchmarkStats.map(({ value, label }) => (
+            <span>
+              <strong class="block font-mono text-lg text-ink">{value}</strong>
+              <span class="block text-xs text-muted">{label}</span>
+            </span>
+          ))
+        }
+      </span>
+    </a>
   </section>
 
   {
@@ -342,24 +371,6 @@ const useCases = [
       >Run the local API <span aria-hidden="true">↗</span></a
     >
   </section>
-  <details id="contact" class="preview-section">
-    <summary class="cursor-pointer font-mono text-sm">Contact form demo</summary>
-    <p id="contact-note">This is a demo form. Nothing is sent or stored.</p>
-    <form id="contact-form" aria-describedby="contact-note">
-      <fieldset disabled class="grid gap-3">
-        <label>Name<input type="text" autocomplete="name" required /></label>
-        <label>Email<input type="email" autocomplete="email" required /></label>
-        <label>App<input type="text" autocomplete="organization" required /></label>
-        <button
-          class="justify-self-start border border-line px-3 py-2 font-mono text-sm"
-          type="submit">Preview inquiry</button
-        >
-      </fieldset>
-    </form>
-    <p id="contact-status" role="status"></p>
-    <noscript><p>The demo form needs JavaScript to show its confirmation.</p></noscript>
-  </details>
-
   <Fragment slot="footer">
     <span class="brand"><span aria-hidden="true">~/</span> belfort-blindfold</span>
     <a class="text-link" href={repository}
@@ -368,12 +379,7 @@ const useCases = [
   </Fragment>
 </TechnicalPreview>
 <script>
-  import { connectContactForm } from "../contact";
   import { connectScoreTester } from "../score-tester";
-
-  const form = document.querySelector<HTMLFormElement>("#contact-form");
-  const status = document.querySelector<HTMLElement>("#contact-status");
-  if (form && status) connectContactForm(form, status);
 
   const scoreForm = document.querySelector<HTMLFormElement>("#score-form");
   const scoreStatus = document.querySelector<HTMLElement>("#score-status");

@@ -8,7 +8,7 @@ Static belfort-blindfold landing page built with Astro and Tailwind CSS. From th
 | `npm run build --workspace web/landing`   | Export to `web/landing/dist/`. |
 | `npm run preview --workspace web/landing` | Preview the static export.     |
 
-These scripts also work without `--workspace` from this directory. The export has no analytics or external fonts. The contact form validates locally and sends nothing. The API key section links to local mock setup; it does not issue hosted keys.
+These scripts also work without `--workspace` from this directory. The export has no analytics or external fonts. The API key section links to local mock setup; it does not issue hosted keys.
 
 ## mock-v1 research preview
 

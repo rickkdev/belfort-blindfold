@@ -84,22 +84,6 @@
   .text-link {
     @apply text-acid underline underline-offset-4 hover:text-ink;
   }
-
-  #contact-form {
-    @apply mt-4;
-  }
-
-  #contact-form label {
-    @apply grid gap-1 text-sm font-medium;
-  }
-
-  #contact-form input {
-    @apply min-h-11 w-full rounded-md border border-line bg-canvas px-3 py-2 text-base text-ink;
-  }
-
-  #contact-status:not(:empty) {
-    @apply rounded-md border border-acid bg-canvas p-3 text-acid;
-  }
 }
 
 .preview-frame {
@@ -159,10 +143,6 @@ main p:not(.eyebrow),
 
 .preview-definitions dt {
   font-weight: 600;
-}
-
-#contact-note {
-  margin-top: 0.75rem;
 }
 
 @media (min-width: 40rem) {
