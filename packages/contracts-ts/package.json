@@ -1,0 +1,23 @@
+{
+  "name": "@belfort-blindfold/contracts",
+  "version": "0.1.0",
+  "description": "Shared Blindfold API types, limits, model spec and the mock-v1 ciphertext codec.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "generate": "openapi-typescript ../../contracts/openapi.yaml -o src/generated/openapi.ts",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test": "vitest run"
+  }
+}
