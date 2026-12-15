@@ -178,6 +178,11 @@ class ModelRegistry:
         candidate = self.get_manifest(model_version)
         if not candidate.compile_result.passed:
             raise ValueError(f"Cannot promote {model_version}: compile check did not pass.")
+        if candidate.embedder_version != model_spec.EMBEDDER_VERSION:
+            raise ValueError(
+                f"Cannot promote {model_version}: embedder_version "
+                f"{candidate.embedder_version} != contract {model_spec.EMBEDDER_VERSION}."
+            )
         if (
             candidate.head_kind is not HeadKind.SQUARE_MLP
             or candidate.input_dim != model_spec.EMBEDDING_DIM

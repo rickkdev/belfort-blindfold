@@ -76,7 +76,7 @@ class TrainingPipeline:
         config: PipelineConfig | None = None,
         trust_store: ReporterTrustStore | None = None,
     ) -> None:
-        verify_embedder_contract(embedder)
+        verify_embedder_contract(embedder, allow_test_stub=True)
         self.registry = registry
         self.embedder = embedder
         self.config = config or PipelineConfig()

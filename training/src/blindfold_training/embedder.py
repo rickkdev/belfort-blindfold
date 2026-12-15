@@ -16,6 +16,7 @@ from numpy.typing import NDArray
 
 Float32Matrix = NDArray[np.float32]
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
+HASH_STUB_EMBEDDER_VERSION = "hash-stub/v1"
 
 
 class Embedder(Protocol):
@@ -30,17 +31,19 @@ class Embedder(Protocol):
     def encode(self, texts: Sequence[str]) -> Float32Matrix: ...
 
 
-def verify_embedder_contract(embedder: Embedder) -> None:
+def verify_embedder_contract(embedder: Embedder, *, allow_test_stub: bool = False) -> None:
     """Ensure the embedder matches the pinned contract in `blindfold_contracts.model_spec`."""
-    if embedder.embedder_version != model_spec.EMBEDDER_VERSION:
-        raise ValueError(
-            f"Embedder version mismatch: expected {model_spec.EMBEDDER_VERSION}, "
-            f"got {embedder.embedder_version}"
-        )
     if embedder.dimensions != model_spec.EMBEDDING_DIM:
         raise ValueError(
             f"Embedder dimension mismatch: expected {model_spec.EMBEDDING_DIM}, "
             f"got {embedder.dimensions}"
+        )
+    if allow_test_stub and getattr(embedder, "is_test_stub", False):
+        return
+    if embedder.embedder_version != model_spec.EMBEDDER_VERSION:
+        raise ValueError(
+            f"Embedder version mismatch: expected {model_spec.EMBEDDER_VERSION}, "
+            f"got {embedder.embedder_version}"
         )
 
 
@@ -103,7 +106,7 @@ class DeterministicHashEmbedder:
 
     is_test_stub: bool = True
 
-    def __init__(self, *, embedder_version: str = model_spec.EMBEDDER_VERSION) -> None:
+    def __init__(self, *, embedder_version: str = HASH_STUB_EMBEDDER_VERSION) -> None:
         self._embedder_version = embedder_version
 
     @property
@@ -155,10 +158,15 @@ class CachedEmbedder:
     def dimensions(self) -> int:
         return self._inner.dimensions
 
+    @property
+    def is_test_stub(self) -> bool:
+        return bool(getattr(self._inner, "is_test_stub", False))
+
     def encode(self, texts: Sequence[str]) -> Float32Matrix:
         if not texts:
             return np.zeros((0, self.dimensions), dtype=np.float32)
-        digest = hashlib.sha256(self.embedder_version.encode("utf-8"))
+        inner_id = f"{type(self._inner).__module__}.{type(self._inner).__qualname__}"
+        digest = hashlib.sha256(f"{inner_id}\0{self.embedder_version}\0".encode())
         for value in texts:
             digest.update(value.encode("utf-8") + b"\0")
         target = self._cache_dir / f"embeddings-{digest.hexdigest()}.npy"

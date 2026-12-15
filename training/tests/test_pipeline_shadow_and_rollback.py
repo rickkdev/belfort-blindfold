@@ -172,7 +172,7 @@ def test_shadow_deployer_respects_one_eml_deploy_limit() -> None:
 
 def test_end_to_end_pipeline_shadow_swap_and_rollback(tmp_path: Path) -> None:
     registry = ModelRegistry(tmp_path / "registry")
-    embedder = DeterministicHashEmbedder()
+    embedder = DeterministicHashEmbedder(embedder_version=model_spec.EMBEDDER_VERSION)
     t1 = "tn_00000000000000000000000001"
     pool_cfg = TenantPoolConfig(tenant_opt_in={t1: True})
 
@@ -296,35 +296,31 @@ def test_cli_train_status_and_rollback(tmp_path: Path, capsys: pytest.CaptureFix
     )
     out1 = json.loads(capsys.readouterr().out)
     assert out1["model_version"] == "square384@0.1.0"
-    assert out1["promoted"] is True
+    # Hash-stub embeddings must never be auto-promoted to live.
+    assert out1["promoted"] is False
+    assert any("Embedder version" in reason for reason in out1["decision"]["reasons"])
 
-    # Register and manually promote a second version so rollback has history
+    # Register two contract-embedder versions so CLI status + rollback can be exercised.
     registry = ModelRegistry(reg_dir)
-    assert (
-        cli_main(
-            [
-                "--registry",
-                str(reg_dir),
-                "train",
-                "--uci-sms",
-                str(sms_path),
-                "--embedder",
-                "hash-stub",
-                "--cadence",
-                "monthly",
-                "--no-promote",
-            ]
-        )
-        == 0
+    contract_embedder = DeterministicHashEmbedder(embedder_version=model_spec.EMBEDDER_VERSION)
+    samples = _make_samples(25)
+    cfg = PipelineConfig(
+        target_fpr_cap=0.05,
+        promotion_gate=PromotionGateConfig(primary_metric="roc_auc", max_fpr_cap=0.10),
     )
-    out2 = json.loads(capsys.readouterr().out)
-    assert out2["model_version"] == "square384@0.2.0"
-    registry.promote("square384@0.2.0")
+    r_v2 = TrainingPipeline(registry, contract_embedder, config=cfg).run(
+        public_samples=samples, auto_promote=True, now=_T0
+    )
+    assert r_v2.promoted is True
+    r_v3 = TrainingPipeline(registry, contract_embedder, config=cfg).run(
+        public_samples=samples, auto_promote=False, now=_T0 + timedelta(days=7)
+    )
+    registry.promote(r_v3.manifest.model_version)
 
     assert cli_main(["--registry", str(reg_dir), "status"]) == 0
     status = json.loads(capsys.readouterr().out)
-    assert status["live_model_version"] == "square384@0.2.0"
+    assert status["live_model_version"] == r_v3.manifest.model_version
 
     assert cli_main(["--registry", str(reg_dir), "rollback"]) == 0
     rb = json.loads(capsys.readouterr().out)
-    assert rb["rolled_back_to"] == "square384@0.1.0"
+    assert rb["rolled_back_to"] == r_v2.manifest.model_version

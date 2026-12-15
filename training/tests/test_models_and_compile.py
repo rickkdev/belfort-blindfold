@@ -43,20 +43,32 @@ def _synthetic_dataset(n: int = 120) -> tuple[np.ndarray, np.ndarray]:
 
 def test_embedder_contract_and_disk_cache(tmp_path: Path) -> None:
     stub = DeterministicHashEmbedder()
-    verify_embedder_contract(stub)
-
-    bad = DeterministicHashEmbedder(embedder_version="wrong-embedder@0000")
     with pytest.raises(ValueError, match="Embedder version mismatch"):
-        verify_embedder_contract(bad)
+        verify_embedder_contract(stub)
+    verify_embedder_contract(stub, allow_test_stub=True)
 
-    cached = CachedEmbedder(stub, tmp_path / "cache")
+    contract_stub = DeterministicHashEmbedder(embedder_version=model_spec.EMBEDDER_VERSION)
+    verify_embedder_contract(contract_stub)
+
+    cache_dir = tmp_path / "cache"
+    cached = CachedEmbedder(stub, cache_dir)
     texts = ["hello world", "urgent verify account"]
     v1 = cached.encode(texts)
     v2 = cached.encode(texts)
     assert v1.shape == (2, model_spec.EMBEDDING_DIM)
     assert np.allclose(v1, v2)
     assert np.allclose(np.linalg.norm(v1, axis=1), 1.0, atol=1e-5)
-    assert len(list((tmp_path / "cache").glob("embeddings-*.npy"))) == 1
+    assert len(list(cache_dir.glob("embeddings-*.npy"))) == 1
+
+    # Different embedder class must never collide in cache even if embedder_version matches.
+    class _OtherEmbedder(DeterministicHashEmbedder):
+        pass
+
+    other_cached = CachedEmbedder(
+        _OtherEmbedder(embedder_version=stub.embedder_version), cache_dir
+    )
+    other_cached.encode(texts)
+    assert len(list(cache_dir.glob("embeddings-*.npy"))) == 2
 
 
 def test_class_balancing_strategies() -> None:
