@@ -132,6 +132,8 @@ class TrainingPipeline:
                 dedup_counts["tenant_reports"] = report_cleaning
 
         if fixed_heldout_samples is not None:
+            heldout_hashes = {s.text_hash for s in fixed_heldout_samples}
+            retained = [s for s in retained if s.text_hash not in heldout_hashes]
             all_samples = list(retained) + list(fixed_heldout_samples)
             train_idx, cal_idx, _ = stratified_split(
                 retained, seed=self.config.seed, train_ratio=0.75, calibration_ratio=0.2
