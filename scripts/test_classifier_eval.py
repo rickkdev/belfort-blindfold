@@ -79,6 +79,11 @@ class ClassifierEvaluationTest(unittest.TestCase):
                           b'<a href="https://example.test/hidden">visible</a><script>hidden</script>')
         self.assertEqual(body.strip(), "visible")
 
+    def test_html_body_is_visible_without_closing_head(self):
+        body = email_body(b"Content-Type: text/html\r\n\r\n"
+                          b"<head><title>ignored</title><body><p>body text</p></body>")
+        self.assertEqual(body.strip(), "body text")
+
     def test_projection_and_models_keep_fixed_float_input(self):
         vectors = np.random.default_rng(5).normal(size=(5, 384)).astype(np.float32)
         for dimensions in (384, 128, 64):

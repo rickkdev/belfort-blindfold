@@ -46,7 +46,9 @@ class VisibleHTML(HTMLParser):
         self.chunks = []
 
     def handle_starttag(self, tag, attrs):
-        if tag in {"script", "style", "head"}:
+        if tag == "body" and "head" in self.ignored:
+            self.ignored.clear()
+        elif tag in {"script", "style", "head"}:
             self.ignored.append(tag)
         elif tag in {"br", "p", "div", "td", "li", "tr", "hr"}:
             self.chunks.append(" ")
