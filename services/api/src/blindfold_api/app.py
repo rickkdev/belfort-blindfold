@@ -198,6 +198,19 @@ def _require_auth(
 AuthDep = Annotated[AuthContext, Depends(_require_auth)]
 
 
+async def _require_literal_consent(request: Request) -> None:
+    """Rejects coerced truthy values (e.g. 'true', 1) for report consent."""
+    try:
+        raw_payload = json.loads(await request.body())
+    except ValueError:
+        return
+    if not isinstance(raw_payload, dict) or raw_payload.get("consent") is not True:
+        raise ApiError(ErrorCode.CONSENT_REQUIRED, "Reports require consent=true")
+
+
+ConsentDep = Annotated[None, Depends(_require_literal_consent)]
+
+
 def create_app(
     settings: ApiSettings | None = None,
     scorer: ScorerClient | None = None,
@@ -434,11 +447,12 @@ def create_app(
     # ------------------------------------------------------------------
 
     @app.post("/v1/reports", status_code=202, response_model=ReportAccepted, tags=["reports"])
-    async def create_report(
+    def create_report(
         body: ReportRequest,
         request: Request,
         response: Response,
         auth: AuthDep,
+        _consent: ConsentDep,
     ) -> ReportAccepted:
         ip = _client_ip(request, cfg.trust_proxy_headers)
         key_decision = _enforce_rate_limit(
@@ -470,8 +484,7 @@ def create_app(
             "IP report rate limit exceeded",
         )
 
-        raw_payload = json.loads(await request.body())
-        if not isinstance(raw_payload, dict) or raw_payload.get("consent") is not True:
+        if not body.consent:
             raise ApiError(ErrorCode.CONSENT_REQUIRED, "Reports require consent=true")
 
         now = now_fn()
