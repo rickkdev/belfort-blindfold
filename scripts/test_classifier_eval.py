@@ -1,13 +1,33 @@
+import io
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import torch
 
-from classifier_data import Sample, deduplicate, email_body
+from classifier_data import Sample, deduplicate, download, email_body
 from classifier_eval import low_fpr_threshold, make_model, projected, score_metrics
 
 
 class ClassifierEvaluationTest(unittest.TestCase):
+    def test_download_rejects_short_response_without_caching_it(self):
+        url = "https://example.test/corpus.zip"
+        with tempfile.TemporaryDirectory() as directory:
+            cache = Path(directory)
+            short = io.BytesIO(b"abc")
+            short.headers = {"Content-Length": "5"}
+            with patch("classifier_data.urlopen", return_value=short), self.assertRaisesRegex(
+                OSError, "expected 5 bytes, got 3",
+            ):
+                download(cache, url)
+            self.assertEqual(list(cache.iterdir()), [])
+            complete = io.BytesIO(b"abcde")
+            complete.headers = {"Content-Length": "5"}
+            with patch("classifier_data.urlopen", return_value=complete):
+                self.assertEqual(download(cache, url).read_bytes(), b"abcde")
+
     def test_threshold_excludes_tied_negatives_in_both_precisions(self):
         labels = np.array([1, 0, 0, 0])
         scores = np.array([3, 2, 2, 1])

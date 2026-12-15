@@ -3,13 +3,16 @@ import hashlib
 import re
 import shutil
 import tarfile
+import tempfile
 import unicodedata
 import zipfile
 from collections import Counter, defaultdict
+from contextlib import contextmanager
 from dataclasses import dataclass
 from email import policy
 from email.parser import BytesParser
 from html.parser import HTMLParser
+from pathlib import Path
 from urllib.request import urlopen
 
 SMS_URL = "https://archive.ics.uci.edu/static/public/228/sms+spam+collection.zip"
@@ -78,13 +81,27 @@ def email_body(raw):
     return visible_html(text) if body.get_content_type() == "text/html" else text
 
 
+@contextmanager
+def atomic_write(path):
+    out = tempfile.NamedTemporaryFile(dir=path.parent, prefix=f".{path.name}.", suffix=".part",
+                                      delete=False)
+    temporary = Path(out.name)
+    try:
+        with out:
+            yield out
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def download(cache, url):
     path = cache / url.rsplit("/", 1)[-1]
     if not path.exists():
-        temporary = path.with_suffix(".part")
-        with urlopen(url, timeout=60) as response, temporary.open("wb") as out:
+        with atomic_write(path) as out, urlopen(url, timeout=60) as response:
             shutil.copyfileobj(response, out)
-        temporary.rename(path)
+            length = response.headers.get("Content-Length")
+            if length is not None and out.tell() != int(length):
+                raise OSError(f"Incomplete download for {path.name}: expected {length} bytes, got {out.tell()}")
     return path
 
 
