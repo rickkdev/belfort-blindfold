@@ -6,7 +6,6 @@ Dev only: any bearer token is accepted and there are no tenants. Run with
 
 import secrets
 import time
-from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -30,9 +29,10 @@ from blindfold_contracts.models import (
     ScoreRequest,
     ScoreResponse,
 )
-from fastapi import Depends, FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .scorer import MockEmlScorer, UnknownKeySetError
 
@@ -67,22 +67,56 @@ def _body_limit(path: str) -> int:
     return limits.MAX_DEFAULT_REQUEST_BYTES
 
 
+class _BodyLimit:
+    """Rejects oversized bodies while reading them, so memory stays bounded by the limit."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        limit = _body_limit(scope["path"])
+        too_large = error_response(ErrorCode.PAYLOAD_TOO_LARGE, f"body exceeds {limit} bytes")
+        declared = dict(scope["headers"]).get(b"content-length", b"")
+        if declared.isdigit() and int(declared) > limit:
+            await too_large(scope, receive, send)
+            return
+        if scope["method"] not in {"POST", "PUT", "PATCH"}:
+            await self.app(scope, receive, send)
+            return
+        chunks: list[bytes] = []
+        size = 0
+        more = True
+        while more:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            chunk = message.get("body", b"")
+            size += len(chunk)
+            if size > limit:
+                await too_large(scope, receive, send)
+                return
+            chunks.append(chunk)
+            more = message.get("more_body", False)
+        replayed = False
+
+        async def replay() -> Message:
+            nonlocal replayed
+            if replayed:
+                return await receive()
+            replayed = True
+            return {"type": "http.request", "body": b"".join(chunks), "more_body": False}
+
+        await self.app(scope, replay, send)
+
+
 def create_app(scorer: MockEmlScorer | None = None) -> FastAPI:
     scorer = scorer or MockEmlScorer()
     app = FastAPI(title="Blindfold mock eML scorer", version=API_VERSION)
+    app.add_middleware(_BodyLimit)
     key_set_models: dict[str, str] = {}
-
-    @app.middleware("http")
-    async def limit_body(
-        request: Request, call_next: Callable[[Request], Awaitable[Response]]
-    ) -> Response:
-        limit = _body_limit(request.url.path)
-        declared = request.headers.get("content-length")
-        if declared is not None and declared.isdigit() and int(declared) > limit:
-            return error_response(ErrorCode.PAYLOAD_TOO_LARGE, f"body exceeds {limit} bytes")
-        if request.method in {"POST", "PUT", "PATCH"} and len(await request.body()) > limit:
-            return error_response(ErrorCode.PAYLOAD_TOO_LARGE, f"body exceeds {limit} bytes")
-        return await call_next(request)
 
     @app.exception_handler(ApiError)
     async def on_api_error(_: Request, exc: ApiError) -> JSONResponse:

@@ -2,6 +2,7 @@
 
 import math
 import random
+from collections.abc import Iterator
 
 import pytest
 from blindfold_contracts import limits
@@ -146,3 +147,13 @@ def test_invalid_request(client: TestClient) -> None:
     res = client.post("/v1/score", headers=AUTH, json={"model_version": "nope"})
     assert res.status_code == 400
     assert _error_code(res) == "invalid_request"
+
+
+def test_chunked_body_over_limit_rejected(client: TestClient) -> None:
+    def chunks() -> Iterator[bytes]:  # no Content-Length: sent with chunked transfer encoding
+        for _ in range(4):
+            yield b"x" * limits.MAX_DEFAULT_REQUEST_BYTES
+
+    res = client.post("/v1/key-sets", content=chunks())
+    assert res.status_code == 413
+    assert _error_code(res) == "payload_too_large"
