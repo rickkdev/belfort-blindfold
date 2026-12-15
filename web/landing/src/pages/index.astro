@@ -82,6 +82,7 @@ const useCases = [
           <a href="#how-it-works">How it works</a>
           <a href="#use-cases">Use cases</a>
           <a href="#reporting">Opt-in reporting</a>
+          <a href="#faq">FAQ</a>
           <a href="#pricing">Pricing</a>
           <a href={benchmarkUrl}>Benchmark</a>
         </div>
@@ -230,9 +231,72 @@ const useCases = [
         </ol>
       </section>
 
+      <section id="faq" class="border-t border-line">
+        <div class="frame grid gap-8 py-14 md:grid-cols-[0.55fr_1fr] md:py-20">
+          <div>
+            <p class="eyebrow">05 / FAQ</p>
+            <h2>Frequently asked questions</h2>
+          </div>
+          <div class="divide-y divide-line">
+            <div class="advantage">
+              <h3>Why not just run the spam classifier on the user's phone?</h3>
+              <p>
+                A phone can run it: quantized MiniLM-L6 is about 22 MiB, and the 384 → 32 → 1 head
+                has about 50 KB of float32 weights and biases. But shipping the head lets spammers
+                extract the weights and craft bypasses offline, and ties filter updates to app
+                releases. Blindfold embeds locally and runs the head under FHE: messages stay
+                private, weights stay on the server, and compatible updates take effect as soon as
+                they’re deployed, without an app release.
+              </p>
+            </div>
+            <div class="advantage">
+              <h3>Why don't Gmail, Outlook, or Superhuman need this?</h3>
+              <p>
+                With standard SMTP email, the mail provider already processes messages in plaintext,
+                so it can filter them directly. Blindfold targets end-to-end encrypted messaging and
+                regulated zero-knowledge platforms where servers cannot read message text.
+              </p>
+            </div>
+            <div class="advantage">
+              <h3>Could E2E messaging teams like Signal build this FHE stack in-house?</h3>
+              <p>
+                Yes, but end-to-end messaging cryptography is a different discipline from FHE
+                compilers, polynomial approximations, and GPU bootstrapping kernels. A product team
+                can use a specialist stack like Belfort rather than build and maintain that
+                infrastructure itself.
+              </p>
+            </div>
+            <div class="advantage">
+              <h3>How does the spam model improve if the server never sees messages?</h3>
+              <p>
+                Users can explicitly opt in to share a flagged message as plaintext. Eligible
+                reports from participating apps can help retrain the filter. After evaluation and
+                server-side deployment, the new weights score future requests without exposing
+                unreported messages.
+              </p>
+            </div>
+            <div class="advantage">
+              <h3>Isn't FHE too slow or expensive?</h3>
+              <p>
+                Running an entire LLM under encryption is costly. Blindfold keeps MiniLM-L6 on the
+                device and encrypts only its embedding. The 384 → 32 → 1 square-activation head
+                keeps the encrypted circuit shallow so it can avoid bootstrapping.
+              </p>
+              <p>
+                In our <a class="text-link" href={benchmarkUrl}>40-email benchmark</a>, client
+                wall-clock scoring took 192.51 ms at p50 and 324.76 ms at p95, excluding embedding
+                and deployment startup. Belfort eML is in beta with time-limited, single-client
+                deployments. Production at scale needs always-on serving for multiple independently
+                keyed clients; the benchmark does not establish costs at that scale.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section id="pricing" class="border-y border-line bg-panel">
         <div class="frame grid gap-6 py-12 md:grid-cols-[0.85fr_1fr] md:items-center">
-          <div><p class="eyebrow">05 / Pricing</p><h2>early access</h2></div>
+          <div><p class="eyebrow">06 / Pricing</p><h2>early access</h2></div>
           <p class="text-muted">
             Pricing and usage limits for hosted scoring haven’t been announced. You can explore the
             local mock without a hosted account.
@@ -242,7 +306,7 @@ const useCases = [
 
       <div class="frame grid gap-6 py-14 md:grid-cols-2 md:py-20">
         <section id="api-key" class="card">
-          <p class="eyebrow">06 / Quickstart</p>
+          <p class="eyebrow">07 / Quickstart</p>
           <h2>get an api key</h2>
           <p>
             Hosted key issuance isn’t available on this page. For local self-serve testing, run the
@@ -266,7 +330,7 @@ const useCases = [
           >
         </section>
         <section id="contact" class="card">
-          <p class="eyebrow">07 / Contact</p>
+          <p class="eyebrow">08 / Contact</p>
           <h2>talk to us</h2>
           <p id="contact-note">This is a demo form. Nothing is sent or stored.</p>
           <form id="contact-form" aria-describedby="contact-note">

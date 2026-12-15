@@ -32,6 +32,9 @@ it("exports the landing page with working asset URLs under a Pages project path"
     expect(document.querySelector("nav a:last-child")?.getAttribute("href")).toBe(
       `${basePath}/benchmark/`,
     );
+    expect(document.querySelector('nav a[href="#faq"]')?.textContent).toBe("FAQ");
+    expect(document.querySelectorAll("#faq h3")).toHaveLength(5);
+    expect(document.querySelector("#faq a")?.getAttribute("href")).toBe(`${basePath}/benchmark/`);
 
     document.body.innerHTML = readFileSync(join(outDir, "benchmark", "index.html"), "utf8");
     expect(document.querySelector("nav .brand")?.getAttribute("href")).toBe(`${basePath}/`);
