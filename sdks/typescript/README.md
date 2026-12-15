@@ -7,11 +7,17 @@ Drop-in TypeScript/Node client for the Blindfold encrypted spam and phishing sco
 ```ts
 import { BlindfoldClient } from "@belfort-blindfold/sdk";
 
-const client = new BlindfoldClient({ apiKey: "bfk_live_...", baseUrl: "http://localhost:8000" });
+const baseUrl = "http://localhost:8000";
+const signup = await BlindfoldClient.signup(
+  { email: "dev@example.com", app_name: "Example Mail" },
+  { baseUrl },
+);
+const client = new BlindfoldClient({ apiKey: signup.api_key.secret, baseUrl });
 const result = await client.score("You won a prize! Claim at http://example.test/claim");
 await client.report("You won a prize! Claim at http://example.test/claim", "spam", {
   consent: true,
 });
+const page = await client.listReports({ limit: 20 }); // Use page.next_cursor for the next page.
 ```
 
 > **Plaintext reporting notice:** `score()` runs embedding and encryption locally so the server

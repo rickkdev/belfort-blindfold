@@ -7,6 +7,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import numpy as np
 import pytest
 from blindfold_contracts import mock_ciphertext as mc
 from blindfold_contracts import model_spec
@@ -17,7 +18,7 @@ from blindfold_training.cli import main as cli_main
 from blindfold_training.data import normalized_text_hash
 from blindfold_training.embedder import DeterministicHashEmbedder
 from blindfold_training.evaluate import PromotionGateConfig, check_promotion_gate
-from blindfold_training.models import TrainHyperparams
+from blindfold_training.models import SquareMlpClassifier, TrainHyperparams
 from blindfold_training.pipeline import PipelineConfig, TrainingPipeline
 from blindfold_training.registry import ModelRegistry
 from blindfold_training.shadow import EmlDeployLimitError, ShadowConfig, ShadowDeployer
@@ -334,3 +335,42 @@ def test_cli_train_status_and_rollback(tmp_path: Path, capsys: pytest.CaptureFix
     with pytest.raises(ValueError, match="expected a previously live retired version"):
         registry.rollback("square384@0.1.0")
     assert registry.get_manifest(r_v2.manifest.model_version).status is ModelStatus.LIVE
+
+
+def test_cli_train_shadow_gates_promotion_before_rollback(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registry = ModelRegistry(tmp_path / "registry")
+    previous = "square384@0.1.0"
+    registry.register_candidate(
+        _manifest_with_metrics(previous, recall=0.0, fpr=0.0),
+        SquareMlpClassifier(np.zeros((32, 384)), np.zeros(32), np.zeros(32), -1.0),
+    )
+    registry.promote(previous)
+
+    sms_path = tmp_path / "sms.tsv"
+    sms_path.write_text(
+        "".join(
+            f"spam\tshared neutral words alpha beta specimen {i}\n"
+            f"ham\tshared neutral words alpha beta note {i}\n"
+            for i in range(240)
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        "blindfold_training.cli.MiniLmEmbedder",
+        lambda: DeterministicHashEmbedder(embedder_version=model_spec.EMBEDDER_VERSION),
+    )
+    args = ["--registry", str(registry.root)]
+    assert cli_main([*args, "train", "--uci-sms", str(sms_path)]) == 0
+    output = json.loads(capsys.readouterr().out)
+    assert output["decision"]["promoted"] is True
+    assert output["promoted"] is True
+    assert output["shadow_report"]["passed"] is True
+    assert output["shadow_report"]["compared_count"] > 0
+    assert registry.load_state().live_model_version == output["model_version"]
+    assert "shadow_evaluated" in [entry["event"] for entry in registry.read_metrics_log()]
+
+    assert cli_main([*args, "rollback"]) == 0
+    assert json.loads(capsys.readouterr().out)["rolled_back_to"] == previous
+    assert registry.load_state().live_model_version == previous

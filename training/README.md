@@ -40,7 +40,7 @@ Spam and phishing are minority classes in real traffic. `ClassBalancingStrategy`
 - **Cadence:** `RetrainCadence.WEEKLY` (7 days, default) or `RetrainCadence.MONTHLY` (30 days).
 - **Local eML compile gate:** `check_eml_compatibility` validates static eML ops/slot limits (≤32,768 values/layer, batch size 1) and runs local `belfort_ml.compile()` when installed — zero Belfort credits, no remote deploy.
 - **Promotion gate:** promotes only if the candidate is shippable, passes compile checks, matches the pinned embedder version, beats the current live model on the primary metric, and does **not** raise FPR.
-- **Shadow deploy:** `ShadowDeployer` mirrors encrypted `mock-v1` traffic to a local `MockEmlScorer` (enforcing eML's one-deploy-at-a-time beta limit), compares decrypted metrics on opted-in test tenants or synthetic traffic, and swaps live weights only if metrics hold.
+- **Shadow deploy:** When a live registry version exists and a new candidate clears the promotion gate, `blindfold-train train` loads the current weights into an in-process `MockEmlScorer` and evaluates encrypted `mock-v1` shadow traffic. It reports the result in `shadow_report` and only promotes if shadow passes. This does not change a separately running scorer process.
 - **One-command rollback:**
 
 ```bash

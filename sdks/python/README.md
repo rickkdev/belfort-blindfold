@@ -7,9 +7,12 @@ Drop-in Python client for the Blindfold encrypted spam and phishing scoring API.
 ```python
 from blindfold_sdk import BlindfoldClient
 
-client = BlindfoldClient(api_key="bfk_live_...", base_url="http://localhost:8000")
+base_url = "http://localhost:8000"
+signup = BlindfoldClient.signup("dev@example.com", "Example Mail", base_url=base_url)
+client = BlindfoldClient(api_key=signup.api_key.secret, base_url=base_url)
 result = client.score("You won a prize! Claim at http://example.test/claim")
 client.report("You won a prize! Claim at http://example.test/claim", "spam", consent=True)
+page = client.list_reports(limit=20)  # Pass page.next_cursor to fetch the next page.
 ```
 
 > **Plaintext reporting notice:** `score()` runs embedding and encryption locally so the server
