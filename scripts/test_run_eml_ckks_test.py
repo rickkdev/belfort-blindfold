@@ -1,10 +1,13 @@
 import importlib.util
 import io
 import json
+import os
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from threading import Thread
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -56,9 +59,11 @@ class EncryptedBenchmarkTest(unittest.TestCase):
 
     def test_measures_only_successful_inference_bodies(self):
         sizes = runner.InferenceSizes()
-        sizes.transport.close()
-        sizes.transport = httpx.MockTransport(
-            lambda request: httpx.Response(200 if request.content else 400, content=b"answer")
+        sizes.client.close()
+        sizes.client = httpx.Client(
+            transport=httpx.MockTransport(
+                lambda request: httpx.Response(200 if request.content else 400, content=b"answer")
+            )
         )
         with httpx.Client(transport=sizes, base_url="https://example.test/api/v1") as client:
             client.post("client/keys", content=b"evaluation keys")
@@ -68,6 +73,48 @@ class EncryptedBenchmarkTest(unittest.TestCase):
             self.assertEqual(sizes.sizes, (5, 6))
             client.post("client/infer", content=b"")
             self.assertIsNone(sizes.sizes)
+
+    def test_transport_honors_environment_proxies_and_bypass(self):
+        received = []
+
+        class ProxyHandler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                received.append(self.path)
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"answer")
+
+            def do_CONNECT(self):
+                received.append(self.path)
+                self.send_response(403)
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        with HTTPServer(("127.0.0.1", 0), ProxyHandler) as server:
+            proxy = f"http://127.0.0.1:{server.server_port}"
+            worker = Thread(target=server.serve_forever)
+            worker.start()
+            try:
+                with patch.dict(
+                    os.environ,
+                    {"HTTP_PROXY": proxy, "HTTPS_PROXY": proxy, "NO_PROXY": "127.0.0.1"},
+                    clear=True,
+                ):
+                    sizes = runner.InferenceSizes()
+                    with httpx.Client(transport=sizes, timeout=2) as client:
+                        url = "http://example.test/client/infer"
+                        self.assertEqual(client.post(url, content=b"input").content, b"answer")
+                        self.assertEqual(sizes.sizes, (5, 6))
+                        client.post(f"{proxy}/client/infer", content=b"input").raise_for_status()
+                        with self.assertRaises(httpx.ProxyError):
+                            client.get("https://example.test/")
+                self.assertEqual(received, [url, "/client/infer", "example.test:443"])
+            finally:
+                server.shutdown()
+                worker.join()
 
     def test_lifecycle_stops_before_releasing_on_success_and_errors(self):
         for failure in (

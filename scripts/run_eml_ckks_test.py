@@ -103,11 +103,11 @@ class Teardown:
 
 class InferenceSizes(httpx.BaseTransport):
     def __init__(self) -> None:
-        self.transport = httpx.HTTPTransport()
+        self.client = httpx.Client(trust_env=True)
         self.sizes: tuple[int, int] | None = None
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
-        response = self.transport.handle_request(request)
+        response = self.client.send(request, stream=True)
         if request.method == "POST" and request.url.path.endswith("/client/infer"):
             self.sizes = (
                 (len(request.content), len(response.read())) if response.is_success else None
@@ -115,7 +115,7 @@ class InferenceSizes(httpx.BaseTransport):
         return response
 
     def close(self) -> None:
-        self.transport.close()
+        self.client.close()
 
 
 def select_batch(
