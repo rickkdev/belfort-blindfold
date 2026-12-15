@@ -86,6 +86,7 @@ class EncryptedBenchmarkTest(unittest.TestCase):
         minted.token = "mock-client-token"
         model.clients.return_value = [SimpleNamespace(id="key", size_bytes=4096)]
         item = SimpleNamespace(id="deploy", c_id="key", status="starting")
+        created = runner.Deploy(id=item.id, m_id=model.id, _deploys=single_attempt.deploys)
         batch = SimpleNamespace(
             model=object(), labels=np.array([0, 1]), threshold=0.0, checksums={}
         )
@@ -102,6 +103,13 @@ class EncryptedBenchmarkTest(unittest.TestCase):
 
         item.stop = stop
 
+        def stop_request(method, path):
+            self.assertEqual((method, path), ("DELETE", "/deploys/deploy"))
+            stop()
+            return {"status": item.status}
+
+        provider.deploys._transport.request.side_effect = stop_request
+
         def refresh():
             if item.status == "starting":
                 item.status = "ready"
@@ -117,6 +125,8 @@ class EncryptedBenchmarkTest(unittest.TestCase):
                     raise RuntimeError(name)
                 if name == "score":
                     return scores
+                if name == "create":
+                    return created
                 return {"d_id": item.id} if name == "wait" else item
 
             return record
@@ -197,10 +207,15 @@ class EncryptedBenchmarkTest(unittest.TestCase):
             self.assertEqual(events[-4:], ["stop", "poll stop", "release", "close"])
             self.assertEqual(events[:3], ["build", "publish", "create"])
             if failure == "create":
+                provider.deploys._transport.request.assert_not_called()
                 provider.deploys.list.assert_any_call(m_id="model")
                 provider.deploys.get.assert_not_called()
                 item.load_keys.assert_not_called()
             else:
+                provider.deploys._transport.request.assert_called_once_with(
+                    "DELETE", "/deploys/deploy"
+                )
+                single_attempt.deploys._transport.request.assert_not_called()
                 provider.deploys.get.assert_called_once_with(item.id)
                 item.load_keys.assert_called_once_with(minted, timeout=120)
                 self.assertEqual(events[3:6], ["observe", "ready", "load"])

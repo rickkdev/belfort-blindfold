@@ -7,7 +7,7 @@ import re
 import sys
 import time
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from uuid import uuid4
 
@@ -275,7 +275,7 @@ def stop_and_verify(
             if item.c_id == minted.c_id and item.status in ACTIVE | {"stopping"}
         ]
     else:
-        matches = [deploy]
+        matches = [replace(deploy, _deploys=provider.deploys)]
     for item in matches:
         conflict = None
         try:
