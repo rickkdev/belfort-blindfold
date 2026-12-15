@@ -112,11 +112,14 @@ class _BodyLimit:
         await self.app(scope, replay, send)
 
 
-def create_app(scorer: MockEmlScorer | None = None) -> FastAPI:
+def create_app(
+    scorer: MockEmlScorer | None = None, key_set_ttl: timedelta = timedelta(days=1)
+) -> FastAPI:
     scorer = scorer or MockEmlScorer()
     app = FastAPI(title="Blindfold mock eML scorer", version=API_VERSION)
     app.add_middleware(_BodyLimit)
     key_set_models: dict[str, str] = {}
+    key_set_expiry: dict[str, datetime] = {}
 
     @app.exception_handler(ApiError)
     async def on_api_error(_: Request, exc: ApiError) -> JSONResponse:
@@ -190,12 +193,13 @@ def create_app(scorer: MockEmlScorer | None = None) -> FastAPI:
             raise ApiError(ErrorCode.INVALID_REQUEST, str(exc)) from exc
         key_set_models[key_set_id] = body.model_version
         now = datetime.now(UTC)
+        key_set_expiry[key_set_id] = now + key_set_ttl
         return KeySet(
             key_set_id=key_set_id,
             model_version=body.model_version,
             status=KeySetStatus.READY,
             created_at=now,
-            expires_at=now + timedelta(days=1),
+            expires_at=key_set_expiry[key_set_id],
             eml_client_token=None,
         )
 
@@ -208,6 +212,8 @@ def create_app(scorer: MockEmlScorer | None = None) -> FastAPI:
             raise ApiError(ErrorCode.NOT_FOUND, "Unknown key_set_id")
         if key_set_models[body.key_set_id] != body.model_version:
             raise ApiError(ErrorCode.MODEL_VERSION_MISMATCH, "Key set is for another model")
+        if datetime.now(UTC) >= key_set_expiry[body.key_set_id]:
+            raise ApiError(ErrorCode.KEY_SET_NOT_READY, "Key set expired; create a new one")
         started = time.perf_counter()
         try:
             blob = mc.from_b64(body.ciphertext)

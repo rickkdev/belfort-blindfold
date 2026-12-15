@@ -3,6 +3,7 @@
 import math
 import random
 from collections.abc import Iterator
+from datetime import timedelta
 
 import pytest
 from blindfold_contracts import limits
@@ -167,3 +168,14 @@ def test_non_ascii_evaluation_key_rejected(client: TestClient) -> None:
     )
     assert res.status_code == 400
     assert _error_code(res) == "invalid_request"
+
+
+def test_expired_key_set_rejected(head: SquareHead) -> None:
+    client = TestClient(create_app(MockEmlScorer(head=head), key_set_ttl=timedelta(0)))
+    seed = mc.generate_seed()
+    key_set_id = _register(client, seed)
+    res = client.post(
+        "/v1/score", headers=AUTH, json=_score(client, key_set_id, mc.encrypt(seed, _embedding(0)))
+    )
+    assert res.status_code == 409
+    assert _error_code(res) == "key_set_not_ready"
