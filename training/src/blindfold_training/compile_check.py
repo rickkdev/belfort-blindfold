@@ -152,6 +152,29 @@ if kind == "square_mlp":
         m.hidden.weight.copy_(w1); m.hidden.bias.copy_(b1)
         m.score.weight.copy_(w2); m.score.bias.copy_(b2)
     dim = int(w1.shape[1])
+elif kind == "square_mlp_2layer":
+    w1 = torch.tensor(raw["w1"], dtype=torch.float32)
+    b1 = torch.tensor(raw["b1"], dtype=torch.float32)
+    w2 = torch.tensor(raw["w2"], dtype=torch.float32)
+    b2 = torch.tensor(raw["b2"], dtype=torch.float32)
+    w3 = torch.tensor(raw["w3"], dtype=torch.float32).unsqueeze(0)
+    b3 = torch.tensor([raw["b3"]], dtype=torch.float32)
+    class M2(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.l1 = nn.Linear(w1.shape[1], w1.shape[0])
+            self.l2 = nn.Linear(w2.shape[1], w2.shape[0])
+            self.l3 = nn.Linear(w2.shape[0], 1)
+        def forward(self, x):
+            h1 = self.l1(x)
+            h2 = self.l2(h1 * h1)
+            return self.l3(h2 * h2)
+    m = M2()
+    with torch.no_grad():
+        m.l1.weight.copy_(w1); m.l1.bias.copy_(b1)
+        m.l2.weight.copy_(w2); m.l2.bias.copy_(b2)
+        m.l3.weight.copy_(w3); m.l3.bias.copy_(b3)
+    dim = int(w1.shape[1])
 elif kind == "linear":
     w = torch.tensor(raw["w"], dtype=torch.float32).unsqueeze(0)
     b = torch.tensor([raw["b"]], dtype=torch.float32)
