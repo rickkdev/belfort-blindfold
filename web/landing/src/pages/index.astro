@@ -1,8 +1,28 @@
 ---
+import process from "node:process";
 import "../styles/global.css";
+import { MAX_TEXT_LENGTH } from "../server/mock-score-features.mjs";
 
 const repository = "https://github.com/rickkdev/belfort-blindfold";
 const benchmarkUrl = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/benchmark/`;
+const showScoreTester = !process.env.PAGES_BASE_PATH;
+const examples = [
+  {
+    label: "Phishing email",
+    channel: "email",
+    text: "Urgent: Your account has been suspended. Verify your account information and password immediately at https://example.invalid/verify to restore access.",
+  },
+  {
+    label: "Benign email",
+    channel: "email",
+    text: "Hi Sam, can we move our project meeting to Thursday afternoon? I'll bring the updated notes. Thanks!",
+  },
+  {
+    label: "Benign SMS",
+    channel: "sms",
+    text: "Running a few minutes late. See you at the cafe soon!",
+  },
+];
 const sdkExample = `from blindfold_sdk import BlindfoldClient
 
 client = BlindfoldClient(api_key="bfk_live_...", base_url="http://localhost:8000")
@@ -83,6 +103,7 @@ const useCases = [
           <a href="#use-cases">Use cases</a>
           <a href="#reporting">Opt-in reporting</a>
           <a href="#faq">FAQ</a>
+          {showScoreTester && <a href="#score-tester">Scoring demo</a>}
           <a href="#api-key">Local setup</a>
           <a href={benchmarkUrl}>Benchmark</a>
         </div>
@@ -264,6 +285,79 @@ const useCases = [
         </div>
       </section>
 
+      {
+        showScoreTester && (
+          <section id="score-tester" class="preview-section">
+            <div>
+              <p class="eyebrow">mock-v1 research preview</p>
+              <h2>Plaintext scoring demo</h2>
+              <p id="score-warning" class="mt-4 text-muted">
+                <strong class="text-ink">Plaintext scoring, NOT CKKS encryption.</strong> Your text
+                is sent to the server. Use made-up examples only; don’t paste real private email,
+                SMS, or sensitive information.
+              </p>
+              <p class="mt-3 text-sm text-muted">
+                A small logistic regression model trained on public email and SMS datasets estimates
+                spam or phishing risk. A “Not flagged” result does not mean the message is safe.
+              </p>
+            </div>
+            <div class="mt-5 border border-line bg-panel p-4 sm:p-5">
+              <form
+                id="score-form"
+                action="/api/mock-score"
+                method="post"
+                aria-describedby="score-warning"
+              >
+                <fieldset disabled class="grid gap-4 disabled:opacity-70">
+                  <label class="grid gap-1 text-sm font-medium">
+                    Message channel
+                    <select class="min-h-11 rounded-md border border-line bg-panel px-3 py-2 text-base">
+                      <option value="email">Email</option>
+                      <option value="sms">SMS</option>
+                    </select>
+                  </label>
+                  <label class="grid gap-1 text-sm font-medium">
+                    Synthetic message
+                    <textarea
+                      class="w-full rounded-md border border-line bg-panel px-3 py-2 text-base"
+                      rows="5"
+                      placeholder="Type or paste a made-up message"
+                      aria-describedby="score-length"
+                      required
+                    />
+                    <span id="score-length" class="text-muted">
+                      Up to {MAX_TEXT_LENGTH.toLocaleString("en-US")} characters
+                    </span>
+                  </label>
+                  <div class="flex flex-wrap gap-2" role="group" aria-label="Example messages">
+                    {examples.map(({ label, channel, text }) => (
+                      <button
+                        class="border border-line px-3 py-2 font-mono text-sm"
+                        type="button"
+                        data-example-channel={channel}
+                        data-example-text={text}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    class="justify-self-start border border-acid px-3 py-2 font-mono text-sm text-acid"
+                    type="submit"
+                  >
+                    Score
+                  </button>
+                </fieldset>
+              </form>
+              <p id="score-status" class="text-acid not-empty:mt-4" role="status" />
+              <noscript>
+                <p>The score tester requires JavaScript.</p>
+              </noscript>
+            </div>
+          </section>
+        )
+      }
+
       <section id="api-key" class="preview-section">
         <p class="eyebrow">06 / Local setup</p>
         <h2>Run the local mock</h2>
@@ -312,10 +406,15 @@ const useCases = [
     </footer>
     <script>
       import { connectContactForm } from "../contact";
+      import { connectScoreTester } from "../score-tester";
 
       const form = document.querySelector<HTMLFormElement>("#contact-form");
       const status = document.querySelector<HTMLElement>("#contact-status");
       if (form && status) connectContactForm(form, status);
+
+      const scoreForm = document.querySelector<HTMLFormElement>("#score-form");
+      const scoreStatus = document.querySelector<HTMLElement>("#score-status");
+      if (scoreForm && scoreStatus) connectScoreTester(scoreForm, scoreStatus);
     </script>
   </body>
 </html>
