@@ -1,4 +1,5 @@
 import io
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,10 +9,83 @@ import numpy as np
 import torch
 
 from classifier_data import Sample, deduplicate, download, email_body
-from classifier_eval import embeddings, low_fpr_threshold, make_model, projected, score_metrics
+from classifier_eval import (
+    embeddings,
+    low_fpr_threshold,
+    main,
+    make_model,
+    measure,
+    projected,
+    score_metrics,
+    split_samples,
+)
 
 
 class ClassifierEvaluationTest(unittest.TestCase):
+    def test_email_test_size_reserves_stratified_email_and_preserves_sms_partitions(self):
+        sources = np.repeat(["spamassassin", "spamassassin", "phishing", "phishing", "sms", "sms"],
+                            [40, 20, 30, 10, 40, 20])
+        labels = np.repeat([0, 1, 0, 1, 0, 1], [40, 20, 30, 10, 40, 20])
+        splits = split_samples(labels, sources, email_test_size=60)
+        np.testing.assert_array_equal(np.sort(np.concatenate(splits)), np.arange(len(labels)))
+        for rows, default, counts in zip(
+            splits, split_samples(labels, sources), ([12, 6, 9, 3], [4, 2, 3, 1], [24, 12, 18, 6]),
+            strict=True,
+        ):
+            self.assertEqual(
+                [int(np.sum((sources[rows] == source) & (labels[rows] == label)))
+                 for source in ("spamassassin", "phishing") for label in (0, 1)],
+                counts,
+            )
+            np.testing.assert_array_equal(
+                rows[sources[rows] == "sms"], default[sources[default] == "sms"],
+            )
+
+    def test_email_test_size_handles_missing_sms_and_rejects_invalid_holdout(self):
+        labels = np.tile([0, 1], 20)
+        sources = np.full(labels.size, "phishing")
+        self.assertEqual([len(rows) for rows in split_samples(labels, sources, 20)], [15, 5, 20])
+        for size, error in (
+            (0, "Email test size"), (40, "Email test size"), (1, "Cannot stratify"),
+        ):
+            with self.subTest(size=size), self.assertRaisesRegex(ValueError, error):
+                split_samples(labels, sources, size)
+        with self.assertRaisesRegex(ValueError, "0 emails"):
+            split_samples(labels, np.full(labels.size, "sms"), 10)
+
+    def test_cli_passes_email_test_size(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            argv = ["classifier_eval.py", "--output", directory, "--email-test-size", "20"]
+            with (
+                patch.object(sys, "argv", argv),
+                patch("classifier_eval.evaluate", return_value={}) as evaluate,
+                patch("classifier_eval.torch.set_num_threads"),
+            ):
+                main()
+            evaluate.assert_called_once_with(output, 32, 20)
+
+    def test_borderline_counts_use_float32_email_logits_and_calibrated_thresholds(self):
+        sources = np.repeat(["spamassassin", "phishing", "sms"], 4)
+        labels = np.tile([0, 1], 6)
+        calibration = np.array([0, 1, 4, 5, 8, 9])
+        test = np.array([2, 3, 6, 7, 10, 11])
+        reference = np.tile([0, 1, -1, 1], 3)
+        fp32 = np.array([0, 1, 5e-6, -5e-5, 0, 1, -1, 1, 0, 1, -1, 1], dtype=np.float32)
+        report = measure(
+            labels, sources, calibration, test, reference, {"fp32": fp32}, count_borderline=True,
+        )
+        for cap in ("0.001", "0.01"):
+            expected_counts = {"email": (1, 2), "spamassassin": (1, 2), "phishing": (0, 0)}
+            for name, expected in expected_counts.items():
+                metrics = report["test"]["fp32"][name]["operating_points"][cap]
+                self.assertEqual(
+                    (metrics["borderline_7_65e_6"], metrics["borderline_1e_4"]), expected,
+                )
+            for variant, name in (("reference", "email"), ("fp32", "sms")):
+                metrics = report["test"][variant][name]["operating_points"][cap]
+                self.assertNotIn("borderline_1e_4", metrics)
+
     def test_download_rejects_short_response_without_caching_it(self):
         url = "https://example.test/corpus.zip"
         with tempfile.TemporaryDirectory() as directory:

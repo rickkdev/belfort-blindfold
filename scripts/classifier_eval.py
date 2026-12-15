@@ -74,8 +74,38 @@ def score_metrics(labels, scores, threshold):
     }
 
 
-def split_samples(labels, sources):
+def split_samples(labels, sources, email_test_size=None):
     strata = np.array([f"{source}:{label}" for source, label in zip(sources, labels, strict=True)])
+    if email_test_size is not None:
+        is_email = sliced(sources, "email")
+        email = np.flatnonzero(is_email)
+        if not 0 < email_test_size < email.size:
+            raise ValueError(
+                f"Email test size must be positive and smaller than the number of emails "
+                f"({email.size} emails)."
+            )
+        try:
+            remaining, email_test = train_test_split(
+                email, test_size=email_test_size, stratify=strata[email], random_state=SEED,
+            )
+            email_train, email_calibration = train_test_split(
+                remaining, test_size=0.25, stratify=strata[remaining], random_state=SEED + 1,
+            )
+        except ValueError as exc:
+            raise ValueError(f"Cannot stratify the requested email split: {exc}") from exc
+        email_splits = (email_train, email_calibration, email_test)
+        n_email_strata = np.unique(strata[email]).size
+        if any(np.unique(strata[rows]).size != n_email_strata for rows in email_splits):
+            raise ValueError(
+                "Each email split must contain all email source and label combinations."
+            )
+        if is_email.all():
+            return email_splits
+        return tuple(
+            np.concatenate((rows, previous[~is_email[previous]]))
+            for rows, previous in zip(email_splits, split_samples(labels, sources), strict=True)
+        )
+
     train, rest = train_test_split(
         np.arange(len(labels)), test_size=0.4, stratify=strata, random_state=SEED,
     )
@@ -89,7 +119,7 @@ def sliced(sources, name):
     return sources != "sms" if name == "email" else sources == name
 
 
-def measure(labels, sources, calibration, test, reference, variants):
+def measure(labels, sources, calibration, test, reference, variants, *, count_borderline=False):
     operating_points = {}
     for cap in CAPS:
         thresholds = {}
@@ -103,12 +133,19 @@ def measure(labels, sources, calibration, test, reference, variants):
         for name in SLICES:
             rows = test[sliced(sources[test], name)]
             group = "sms" if name == "sms" else "email"
+            slice_scores = scores[rows]
+            points = {}
+            for cap, thresholds in operating_points.items():
+                threshold = thresholds[group]
+                metrics = score_metrics(labels[rows], slice_scores, threshold)
+                if count_borderline and variant == "fp32" and group == "email":
+                    distance = np.abs(slice_scores.astype(np.float64) - threshold)
+                    metrics["borderline_7_65e_6"] = int(np.count_nonzero(distance <= 7.65e-6))
+                    metrics["borderline_1e_4"] = int(np.count_nonzero(distance <= 1e-4))
+                points[cap] = metrics
             report["test"][variant][name] = {
-                "roc_auc": float(roc_auc_score(labels[rows], scores[rows])),
-                "operating_points": {
-                    cap: score_metrics(labels[rows], scores[rows], thresholds[group])
-                    for cap, thresholds in operating_points.items()
-                },
+                "roc_auc": float(roc_auc_score(labels[rows], slice_scores)),
+                "operating_points": points,
             }
     return report
 
@@ -174,7 +211,7 @@ def latency(embedder, texts, sources, test):
     return report
 
 
-def evaluate(output, batch_size):
+def evaluate(output, batch_size, email_test_size=None):
     from sentence_transformers import SentenceTransformer
 
     samples, checksums = load_samples(output / "downloads")
@@ -185,7 +222,7 @@ def evaluate(output, batch_size):
     labels = np.array([row.label for row in samples])
     sources = np.array([row.source for row in samples])
     texts = [row.text for row in samples]
-    train, calibration, test = split_samples(labels, sources)
+    train, calibration, test = split_samples(labels, sources, email_test_size)
     report = {
         "input_checksums": checksums, "dataset_cleaning": counts,
         "splits": {
@@ -224,7 +261,9 @@ def evaluate(output, batch_size):
             variants = {"fp32": fp32}
             for relative in (1e-4, 1e-3):
                 variants[f"fp32+{relative:g}"] = fp32 + noise * (scale * relative)
-            report["models"][name] = measure(labels, sources, calibration, test, reference, variants)
+            report["models"][name] = measure(
+                labels, sources, calibration, test, reference, variants, count_borderline=True,
+            )
             report["models"][name]["calibration_logit_rms"] = scale
     return report
 
@@ -234,6 +273,10 @@ def main():
     parser.add_argument("--output", type=Path, default=Path(".classifier-eval"))
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--batch-size", type=int, default=32)
+    parser.add_argument(
+        "--email-test-size", type=int, default=None,
+        help="Reserve this many deduplicated emails for testing (SMS split unchanged).",
+    )
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
@@ -241,7 +284,7 @@ def main():
     os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
     torch.set_num_threads(args.threads)
     with threadpool_limits(limits=args.threads):
-        report = evaluate(args.output, args.batch_size)
+        report = evaluate(args.output, args.batch_size, args.email_test_size)
     path = args.output / "results.json"
     path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {path}", flush=True)

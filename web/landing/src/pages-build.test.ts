@@ -49,6 +49,28 @@ it("exports the landing page with working asset URLs under a Pages project path"
     expect(document.querySelector("main")?.textContent).toContain(
       "Local plaintext scoring was not timed",
     );
+    expect(document.querySelector("#local-benchmark")?.textContent).toBe("10,000 held-out emails");
+    expect(rowCells(2)).toContainEqual([
+      "Square 384",
+      "0.9918",
+      "0.1%",
+      "99.35%",
+      "76.03%",
+      "0.282%",
+    ]);
+    expect(rowCells(2)).toContainEqual([
+      "TF-IDF + LR",
+      "0.9965",
+      "1.0%",
+      "98.48%",
+      "93.47%",
+      "0.814%",
+    ]);
+    expect(
+      document
+        .querySelector('[aria-labelledby="local-benchmark"]')
+        ?.textContent?.replace(/\s+/g, " "),
+    ).toContain("It used no Belfort credits and did not run encrypted inference.");
   } finally {
     rmSync(outDir, { recursive: true, force: true });
   }
