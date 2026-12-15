@@ -1,3 +1,5 @@
+import { MAX_TEXT_LENGTH } from "./server/mock-score-features.mjs";
+
 type PreviewResult = {
   model_version: "mock-v1";
   score: number;
@@ -46,6 +48,10 @@ export function connectScoreTester(form: HTMLFormElement, status: HTMLElement): 
       status.textContent = "Enter a synthetic message to score.";
       return;
     }
+    if (text.value.length > MAX_TEXT_LENGTH) {
+      status.textContent = `Message is too long. Use at most ${MAX_TEXT_LENGTH.toLocaleString("en-US")} characters.`;
+      return;
+    }
 
     pending = true;
     fields.disabled = true;
@@ -56,6 +62,18 @@ export function connectScoreTester(form: HTMLFormElement, status: HTMLElement): 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: text.value, channel: channel.value }),
       });
+      if (response.status === 413 || response.status === 422) {
+        const problem: unknown = await response.json();
+        if (
+          problem &&
+          typeof problem === "object" &&
+          "error" in problem &&
+          typeof problem.error === "string"
+        ) {
+          status.textContent = problem.error;
+          return;
+        }
+      }
       if (!response.ok) throw new Error("Scoring request failed");
       const result: unknown = await response.json();
       if (!isPreviewResult(result)) throw new Error("Unexpected scoring response");

@@ -25,6 +25,8 @@ curl https://belfort-blindfold.vercel.app/api/mock-score \
 
 The endpoint accepts only POST with JSON `{ "text": "...", "channel": "email" | "sms" }`.
 Text must be non-blank and at most 8,192 UTF-16 code units; the JSON body also has a size cap.
+Inputs without any supported word features (letters A–Z or digits 0–9 after normalization)
+return `422` instead of a verdict.
 The response contains `model_version: "mock-v1"`, `score` (0–1), `flagged` (whether score meets
 the channel threshold), `threshold`, `request_id`, and `latency_ms`. No key is needed.
 The function does not log or store the submitted text. **The text is sent in plaintext,

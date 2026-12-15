@@ -157,9 +157,12 @@ const steps = [
                         class="w-full rounded-md border border-line bg-panel px-3 py-2 text-base"
                         rows="5"
                         placeholder="Type or paste a made-up message"
-                        maxlength={MAX_TEXT_LENGTH}
+                        aria-describedby="score-length"
                         required
                       />
+                      <span id="score-length" class="text-muted">
+                        Up to {MAX_TEXT_LENGTH.toLocaleString("en-US")} characters
+                      </span>
                     </label>
                     <div class="flex flex-wrap gap-2" role="group" aria-label="Example messages">
                       {examples.map(({ label, channel, text }) => (

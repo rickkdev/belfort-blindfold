@@ -45,6 +45,14 @@ describe("mock-v1 preview scorer", () => {
     expect(sms.threshold).not.toBe(email.threshold);
     expect(sms.score).not.toBe(email.score);
   });
+
+  it.each(["こんにちは、会議は明日です", "🙂"])(
+    "does not score text with no features: %s",
+    (text) => {
+      expect(scoreMessage(text, "email")).toBeNull();
+      expect(scoreMessage(text, "sms")).toBeNull();
+    },
+  );
 });
 
 describe("POST /api/mock-score", () => {
@@ -93,6 +101,14 @@ describe("POST /api/mock-score", () => {
     const makeBody = (length) => JSON.stringify({ text: "a".repeat(length), channel: "sms" });
     expect((await post(makeBody(MAX_TEXT_LENGTH))).status).toBe(200);
     expect((await post(makeBody(MAX_TEXT_LENGTH + 1))).status).toBe(413);
+  });
+
+  it("returns an unscorable error rather than a verdict for unsupported text", async () => {
+    const response = await post(JSON.stringify({ text: "こんにちは", channel: "email" }));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({
+      error: "This preview needs text containing letters A–Z or digits 0–9.",
+    });
   });
 
   it("caps oversized streamed bodies without Content-Length", async () => {

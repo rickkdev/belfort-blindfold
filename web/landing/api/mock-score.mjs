@@ -50,9 +50,14 @@ export default {
       return json({ error: "Choose email or sms." }, 400);
     }
 
+    const result = scoreMessage(text, channel);
+    if (!result) {
+      return json({ error: "This preview needs text containing letters A–Z or digits 0–9." }, 422);
+    }
+
     return json({
       model_version: "mock-v1",
-      ...scoreMessage(text, channel),
+      ...result,
       request_id: randomUUID(),
       latency_ms: Math.round(performance.now() - started),
     });

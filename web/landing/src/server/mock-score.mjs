@@ -13,9 +13,12 @@ function unpack({ intercept, threshold, weights_f32le }) {
 const models = { email: unpack(artifact.models.email), sms: unpack(artifact.models.sms) };
 
 export function scoreMessage(text, channel) {
+  const indices = featureIndices(text);
+  if (indices.length === 0) return null;
+
   const { intercept, threshold, weights } = models[channel];
   let logit = intercept;
-  for (const index of featureIndices(text)) logit += weights[index];
+  for (const index of indices) logit += weights[index];
   const score = 1 / (1 + Math.exp(-logit));
   return { score, flagged: score >= threshold, threshold };
 }
