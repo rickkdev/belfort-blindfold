@@ -46,6 +46,17 @@ def tokenizer(texts, **_):
     return {"input_ids": feature_batch(texts)[1]}
 
 
+def deduplicate_by_channel(samples):
+    grouped = {"email": [], "sms": []}
+    for sample in samples:
+        channel = "sms" if sample.source == "sms" else "email"
+        grouped[channel].append(sample)
+    return {
+        channel: deduplicate(rows, tokenizer, max_tokens=512)[0]
+        for channel, rows in grouped.items()
+    }
+
+
 def feature_matrix(samples):
     indices = []
     offsets = [0]
@@ -98,11 +109,7 @@ def main():
     parser.add_argument("--output", type=Path, default=SERVER / "mock-score-model.json")
     args = parser.parse_args()
     samples, checksums = load_samples(args.cache)
-    samples, _ = deduplicate(samples, tokenizer, max_tokens=512)
-    models = {
-        channel: train([s for s in samples if (s.source == "sms") == (channel == "sms")])
-        for channel in ("email", "sms")
-    }
+    models = {channel: train(rows) for channel, rows in deduplicate_by_channel(samples).items()}
     artifact = {"calibration_fpr_cap": FPR_CAP, "sources_sha256": checksums, "models": models}
     args.output.write_text(json.dumps(artifact, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({channel: model["metrics"] for channel, model in models.items()}, indent=2))

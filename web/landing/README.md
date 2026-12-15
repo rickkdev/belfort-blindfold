@@ -37,10 +37,10 @@ not protected by CKKS. Only use synthetic messages.** This endpoint does not imp
 
 Two small logistic regression models use hashed word unigrams and bigrams, one for email
 and one for SMS. `scripts/train_mock_score.py` uses the existing corpus downloads and
-deduplication pipeline (`scripts/classifier_data.py`), dropping duplicates by the features the
-classifier actually sees. It keeps a stratified 60% training / 20% calibration / 20% test split
+deduplication pipeline (`scripts/classifier_data.py`), dropping duplicates within each channel
+by the features its classifier actually sees. It keeps a stratified 60% training / 20% calibration / 20% test split
 per channel and sets each threshold to target at most 5% false positives on calibration data.
-Held-out test FPR/recall were 5.14%/98.15% for email and 5.33%/97.50% for SMS on these public datasets;
+Held-out test FPR/recall were 4.77%/98.41% for email and 7.00%/97.50% for SMS on these public datasets;
 these results do not establish live performance, and a low score does not mean a message is safe.
 Corpus checksums, held-out metrics, and weights (base64-packed little-endian float32) are checked
 in as `src/server/mock-score-model.json`. No training messages are bundled in the function.
