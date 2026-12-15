@@ -2,6 +2,11 @@
 import "../styles/global.css";
 
 const repository = "https://github.com/rickkdev/belfort-blindfold";
+const sdkExample = `from blindfold_sdk import BlindfoldClient
+
+client = BlindfoldClient(api_key="bfk_live_...", base_url="http://localhost:8000")
+result = client.score("You won a prize! Claim at http://example.test/claim")
+client.report("You won a prize! Claim at http://example.test/claim", "spam", consent=True)`;
 const steps = [
   {
     title: "Embed on the device.",
@@ -156,16 +161,23 @@ const steps = [
           <h2>get an api key</h2>
           <p>
             Hosted key issuance isn’t available on this page. For local self-serve testing, run the
-            mock and use any non-empty Bearer token. Use synthetic inputs only; the mock does not
-            encrypt data.
+            API and call <code>POST /v1/signup</code> with an email and app name; it returns a
+            <code>bfk_live_…</code> key instantly. Use synthetic inputs only; the local mock scorer does
+            not encrypt data.
           </p>
+          <pre
+            class="code-snippet"
+            tabindex="0"
+            aria-label="Python SDK example"><code>{sdkExample}</code></pre>
           <ol class="code-flow" aria-label="Scoring flow">
             <li><code>Embed locally → encrypt</code></li>
             <li><code>POST /v1/score → encrypted logit</code></li>
             <li><code>Decrypt → sigmoid → threshold</code></li>
           </ol>
-          <a class="text-link" href={`${repository}/blob/main/CONTRIBUTING.md#validating`}
-            >Run the local mock <span aria-hidden="true">↗</span></a
+          <a
+            class="text-link"
+            href={`${repository}/blob/main/services/api/README.md#running-locally`}
+            >Run the local API <span aria-hidden="true">↗</span></a
           >
         </section>
         <section id="contact" class="card">

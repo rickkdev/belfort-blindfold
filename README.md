@@ -10,7 +10,9 @@ The client embeds a message locally, encrypts the embedding, and sends only ciph
 | `contracts/`                                     | OpenAPI spec, mock ciphertext format, test vectors                                                                                               |
 | `packages/contracts-py`, `packages/contracts-ts` | Shared types and codec                                                                                                                           |
 | `services/mock-eml`                              | Local mock of the encrypted scorer (fake ciphertext)                                                                                             |
-| `services/api`, `sdks/`, `training/`             | Stubs for parallel tracks                                                                                                                        |
+| [`services/api`](services/api/)                  | FastAPI scoring and reporting API: self-serve signup, API keys, consent-gated reports                                                            |
+| [`sdks/`](sdks/)                                 | [Python](sdks/python/README.md) and [TypeScript](sdks/typescript/README.md) client SDKs with 3-line quick starts                                 |
+| [`training/`](training/)                         | Retraining pipeline with poisoning defenses and gated model promotion                                                                            |
 | [`web/landing/`](web/landing/)                   | Static Astro + Tailwind landing page                                                                                                             |
 | [`docs/`](docs/), `scripts/`                     | [Model rationale](docs/model-rationale.md), [classifier evaluation](docs/classifier-eval.md), and [Belfort eML roadmap](docs/belfort-roadmap.md) |
 

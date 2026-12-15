@@ -141,6 +141,10 @@
     @apply my-5 list-decimal space-y-2 rounded-lg border border-line bg-canvas py-4 pr-4 pl-9 font-mono text-sm;
   }
 
+  .code-snippet {
+    @apply my-5 overflow-x-auto rounded-lg border border-line bg-canvas p-4 font-mono text-xs leading-relaxed;
+  }
+
   .text-link {
     @apply text-acid underline underline-offset-4 hover:text-ink;
   }
