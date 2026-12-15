@@ -2,8 +2,31 @@
 
 Encrypted spam and phishing scoring API on Belfort eML (FHE). The scoring server never sees message text; an explicitly consented report is a separate plaintext submission.
 
+## Why Blindfold
+
 The client embeds a message locally, encrypts the embedding, and sends only ciphertext to
-`/v1/score`; the encrypted head returns an encrypted logit that only the client can decrypt.
+`/v1/score`. The server returns an encrypted logit that only the client can decrypt.
+
+The classifier weights stay on the server. Unlike an on-device filter, there are no scoring
+weights in the app for spammers to extract and use to tune messages against a local copy
+offline. Attackers can still probe the live API. Once a compatible model update is deployed
+on the server, it takes effect for new requests immediately, without an app release.
+
+## Use cases
+
+These are target use cases, not current integrations:
+
+- **End-to-end encrypted (E2EE) messaging:** Score spam and phishing without sending message text to the scoring service in apps like Signal, WhatsApp, Proton-to-Proton, and Matrix.
+- **Crypto wallet chats:** Flag scam messages and phishing links in conversations like those in Coinbase Wallet on XMTP, World App, and Status.
+- **Neobank and P2P payment chats:** Score suspicious payment requests and impersonation messages in apps like Revolut Chat, Cash App, and Venmo.
+- **Private banking and trading portals:** Screen for phishing in sensitive conversations in platforms like Symphony and Swiss private bank client apps.
+- **Shared bank fraud consortiums:** Use a shared scorer and learn from eligible opt-in reports across member banks without pooling routine customer messages.
+
+## Opt-in spam reporting and the feedback loop
+
+1. **Report with consent.** A user explicitly chooses to share a specific message and its label via `POST /v1/reports`. The reported message is submitted as plaintext; normal scoring never submits message text, and unreported messages do not enter the training pool.
+2. **Learn across apps.** Planned weekly retrains combine eligible reports from apps that separately opt in to pooled training with public datasets. Pooling can surface emerging campaigns that any one app rarely sees.
+3. **Evaluate and update.** The [retraining pipeline](training/) checks candidates against held-out data and gates promotion on better performance without raising the false-positive rate. After a compatible model is deployed, new scoring requests use the update without requiring an app release. Further opt-in reports can inform the next retrain.
 
 | Path                                             | Status                                                                                                                                           |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -22,9 +45,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how to work against the contracts.
 
 See the [local vs. encrypted benchmark](https://belfort-blindfold.vercel.app/benchmark/) for classification parity on 40 held-out emails, measured Belfort eML latency, and ciphertext sizes. The [evaluation notes](docs/classifier-eval.md#verified-real-belfort-eml-ckks-encrypted-evaluation) and [benchmark runner](scripts/run_eml_ckks_test.py) document the run.
 
-## How the model improves
-
-**Why pool weekly retrains?** One app may see only a handful of reports. The planned weekly retrains can combine reports from every app that opts in to pooled training with public corpora, giving the model a chance to learn from campaigns that any single app sees rarely. A self-hosted on-device scorer also ships its classifier weights to users, including spammers who could inspect its decision boundary directly. Server-side self-hosting can keep weights private but does not gain the shared report pool.
+## Measuring model improvement
 
 **Precision as reports accumulate — placeholder.** Live report data is not available yet, so there is no measured improvement curve. When data exists, record precision and false-positive rate on a fixed held-out set at the shipping threshold, without treating more reports as a guarantee of improvement.
 
