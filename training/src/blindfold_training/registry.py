@@ -236,11 +236,40 @@ class ModelRegistry:
                 raise ValueError(
                     f"No previous live version in history to roll back from {current_live}."
                 )
-            restored_version = state.history.pop()
+            restored_version = state.history[-1]
         else:
             if target_version == current_live:
                 raise ValueError(f"Version {target_version} is already live.")
             restored_version = target_version
+
+        # Validate target BEFORE retiring the current live version so failed rollbacks are atomic.
+        target_manifest = self.get_manifest(restored_version)
+        if target_manifest.status is not ModelStatus.RETIRED:
+            raise ValueError(
+                f"Cannot roll back to {restored_version}: status is "
+                f"'{target_manifest.status.value}' (expected a previously live retired version)."
+            )
+        if not target_manifest.compile_result.passed:
+            raise ValueError(
+                f"Cannot roll back to {restored_version}: compile check did not pass."
+            )
+        if target_manifest.embedder_version != model_spec.EMBEDDER_VERSION:
+            raise ValueError(
+                f"Cannot roll back to {restored_version}: embedder_version "
+                f"{target_manifest.embedder_version} != contract {model_spec.EMBEDDER_VERSION}."
+            )
+        if (
+            target_manifest.head_kind is not HeadKind.SQUARE_MLP
+            or target_manifest.input_dim != model_spec.EMBEDDING_DIM
+            or target_manifest.hidden_dim != model_spec.HEAD_HIDDEN_DIM
+        ):
+            raise ValueError(
+                f"Cannot roll back to {restored_version}: incompatible head shape for live scorer."
+            )
+
+        if target_version is None:
+            state.history.pop()
+        else:
             state.history = [v for v in state.history if v != restored_version]
 
         # Retire current live version.
@@ -248,9 +277,7 @@ class ModelRegistry:
         _atomic_write_text(self.manifest_path(current_live), retired.model_dump_json(indent=2))
 
         # Restore target version to LIVE.
-        restored = self.get_manifest(restored_version).model_copy(
-            update={"status": ModelStatus.LIVE}
-        )
+        restored = target_manifest.model_copy(update={"status": ModelStatus.LIVE})
         _atomic_write_text(self.manifest_path(restored_version), restored.model_dump_json(indent=2))
 
         state.live_model_version = restored_version

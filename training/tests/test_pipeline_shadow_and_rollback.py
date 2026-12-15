@@ -324,3 +324,13 @@ def test_cli_train_status_and_rollback(tmp_path: Path, capsys: pytest.CaptureFix
     assert cli_main(["--registry", str(reg_dir), "rollback"]) == 0
     rb = json.loads(capsys.readouterr().out)
     assert rb["rolled_back_to"] == r_v2.manifest.model_version
+
+    # Failed rollback to unknown version must not retire the live model.
+    with pytest.raises(KeyError, match="Unknown model version"):
+        registry.rollback("square384@9.9.9")
+    assert registry.get_manifest(r_v2.manifest.model_version).status is ModelStatus.LIVE
+
+    # Rollback to an unpromoted/rejected candidate (square384@0.1.0 from hash-stub) must fail.
+    with pytest.raises(ValueError, match="expected a previously live retired version"):
+        registry.rollback("square384@0.1.0")
+    assert registry.get_manifest(r_v2.manifest.model_version).status is ModelStatus.LIVE
