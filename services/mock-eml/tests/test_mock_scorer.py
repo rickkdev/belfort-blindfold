@@ -179,3 +179,12 @@ def test_expired_key_set_rejected(head: SquareHead) -> None:
     )
     assert res.status_code == 409
     assert _error_code(res) == "key_set_not_ready"
+
+
+def test_malformed_base64_ciphertext_is_invalid_ciphertext(client: TestClient) -> None:
+    seed = mc.generate_seed()
+    payload = _score(client, _register(client, seed), mc.encrypt(seed, _embedding(0)))
+    payload["ciphertext"] = "not*base64"
+    res = client.post("/v1/score", headers=AUTH, json=payload)
+    assert res.status_code == 422
+    assert _error_code(res) == "invalid_ciphertext"

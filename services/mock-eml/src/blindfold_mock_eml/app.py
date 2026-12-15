@@ -130,6 +130,12 @@ def create_app(
         errors = exc.errors()
         if any(e.get("type") == "string_too_long" for e in errors):
             return error_response(ErrorCode.PAYLOAD_TOO_LARGE, "a field exceeds its size limit")
+        if any(
+            tuple(e.get("loc", ())) == ("body", "ciphertext")
+            and e.get("type") == "string_pattern_mismatch"
+            for e in errors
+        ):
+            return error_response(ErrorCode.INVALID_CIPHERTEXT, "ciphertext is not valid base64")
         first = errors[0] if errors else {}
         where = ".".join(str(p) for p in first.get("loc", ())[1:])
         return error_response(ErrorCode.INVALID_REQUEST, f"{where}: {first.get('msg', 'invalid')}")
