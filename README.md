@@ -63,10 +63,6 @@ A phone can run it: quantized MiniLM-L6 is about 22 MiB, and the 384 → 32 → 
 
 With standard SMTP email, the mail provider already processes messages in plaintext, so it can filter them directly. Blindfold targets end-to-end encrypted messaging and regulated zero-knowledge platforms where servers cannot read message text.
 
-### Could E2E messaging teams like Signal build this FHE stack in-house?
-
-Yes, but end-to-end messaging cryptography is a different discipline from FHE compilers, polynomial approximations, and GPU bootstrapping kernels. A product team can use a specialist stack like Belfort rather than build and maintain that infrastructure itself.
-
 ### How does the spam model improve if the server never sees messages?
 
 Users can explicitly opt in to share flagged messages as plaintext. Eligible reports from participating apps can help retrain the filter. After evaluation and server-side deployment, new weights score future requests without exposing unreported messages. See the [feedback loop](#opt-in-spam-reporting-and-the-feedback-loop).
