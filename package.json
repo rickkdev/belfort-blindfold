@@ -4,6 +4,7 @@
   "type": "module",
   "workspaces": [
     "packages/contracts-ts",
+    "sdks/typescript",
     "web/landing"
   ],
   "engines": {
