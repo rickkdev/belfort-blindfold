@@ -1,0 +1,207 @@
+---
+import "../styles/global.css";
+
+const home = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`;
+const repository = "https://github.com/rickkdev/belfort-blindfold";
+const quality = [
+  { metric: "Accuracy", plaintext: "95%", encrypted: "95%" },
+  { metric: "Spam recall", plaintext: "90%", encrypted: "90%" },
+  { metric: "False-positive rate", plaintext: "0%", encrypted: "0%" },
+];
+const timing = [
+  { metric: "Client wall-clock", p50: "192.51", p95: "324.76" },
+  { metric: "SDK inference", p50: "40.0", p95: "42.4" },
+  { metric: "Local encryption", p50: "4.18", p95: "13.85" },
+  { metric: "Local decryption", p50: "15.86", p95: "39.35" },
+];
+const sizes = [
+  { label: "Evaluation key", size: "15.88 MiB", bytes: "16,647,964 bytes" },
+  { label: "Request ciphertext", size: "384 KiB", bytes: "393,377 bytes" },
+  { label: "Response ciphertext", size: "256 KiB", bytes: "262,224 bytes" },
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Measured local plaintext and encrypted CKKS classifier results on held-out email, plus Belfort eML latency and ciphertext sizes."
+    />
+    <meta name="color-scheme" content="dark" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23d8ff6d'/%3E%3Cpath d='M7 16h18M16 7v18' stroke='%23131913' stroke-width='3'/%3E%3C/svg%3E"
+    />
+    <title>Local vs. encrypted benchmark — belfort-blindfold</title>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="border-b border-line">
+      <nav class="frame flex flex-wrap items-center justify-between gap-3 py-5" aria-label="Main">
+        <a class="brand" href={home}><span aria-hidden="true">✳</span> belfort-blindfold</a>
+        <a class="text-sm text-acid" href={`${home}benchmark/`} aria-current="page">Benchmark</a>
+      </nav>
+    </header>
+    <main id="main">
+      <section class="frame py-12 md:py-16">
+        <p class="eyebrow">Measured on Belfort eML · CKKS</p>
+        <h1>Local vs. encrypted scoring</h1>
+        <p class="mt-5 max-w-2xl text-lg text-muted">
+          The local plaintext model and the encrypted deployment made the same decision on all 40
+          held-out SpamAssassin emails (20 spam, 20 legitimate).
+        </p>
+        <a
+          class="text-link mt-5 inline-block text-sm"
+          href={`${repository}/blob/main/docs/classifier-eval.md#verified-real-belfort-eml-ckks-encrypted-evaluation`}
+          >Read the evaluation notes <span aria-hidden="true">↗</span></a
+        >
+      </section>
+
+      <section class="border-y border-line bg-panel" aria-labelledby="classification">
+        <div class="frame grid gap-8 py-10 md:grid-cols-[1fr_1.35fr] md:py-14">
+          <div>
+            <p class="eyebrow">01 / Classification parity</p>
+            <h2 id="classification">0 of 40 decisions changed</h2>
+            <p class="mt-4 max-w-prose text-muted">
+              Both paths scored the same embeddings with the same trained square MLP head and
+              threshold. The largest absolute difference between logits was 7.65 × 10<sup>−6</sup>.
+            </p>
+            <p class="mt-4 max-w-prose text-sm text-muted">
+              No false positives were observed on the 20 legitimate emails. This checks parity on
+              the batch, not the false-positive rate on real-world traffic.
+            </p>
+          </div>
+          <div class="min-w-0 self-start rounded-xl border border-line bg-canvas">
+            <table class="benchmark-table">
+              <caption class="sr-only"
+                >Classification metrics on the same held-out email batch</caption
+              >
+              <thead>
+                <tr>
+                  <th scope="col">Metric</th>
+                  <th scope="col">Local plaintext</th>
+                  <th scope="col">Encrypted CKKS</th>
+                </tr>
+              </thead>
+              <tbody>
+                {
+                  quality.map(({ metric, plaintext, encrypted }) => (
+                    <tr>
+                      <th scope="row">{metric}</th>
+                      <td>{plaintext}</td>
+                      <td class="text-acid">{encrypted}</td>
+                    </tr>
+                  ))
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section
+        class="frame grid gap-8 py-10 md:grid-cols-[1fr_1.35fr] md:py-14"
+        aria-labelledby="latency"
+      >
+        <div>
+          <p class="eyebrow">02 / Runtime</p>
+          <h2 id="latency">Encrypted scoring latency</h2>
+          <p class="mt-4 max-w-prose text-muted">
+            Belfort eML scored one embedding per request on an NVIDIA RTX PRO 6000 GPU. Encryption
+            and decryption ran on the client.
+          </p>
+          <p class="mt-4 max-w-prose text-sm text-muted">
+            Client wall-clock starts with a precomputed embedding and excludes embedding and
+            deployment startup. Local plaintext scoring was not timed in this run, so a latency
+            comparison is not available.
+          </p>
+        </div>
+        <div class="min-w-0 self-start rounded-xl border border-line bg-panel">
+          <table class="benchmark-table">
+            <caption class="sr-only">Encrypted scoring latency in milliseconds per email</caption>
+            <thead>
+              <tr>
+                <th scope="col">Per email</th>
+                <th scope="col">p50 (ms)</th>
+                <th scope="col">p95 (ms)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {
+                timing.map(({ metric, p50, p95 }) => (
+                  <tr>
+                    <th scope="row">{metric}</th>
+                    <td>{p50}</td>
+                    <td>{p95}</td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="border-t border-line bg-panel" aria-labelledby="sizes">
+        <div class="frame py-10 md:py-14">
+          <p class="eyebrow">03 / Data sizes</p>
+          <h2 id="sizes">Evaluation key and ciphertext</h2>
+          <dl class="mt-6 grid gap-3 sm:grid-cols-3">
+            {
+              sizes.map(({ label, size, bytes }) => (
+                <div class="card">
+                  <dt class="text-sm text-muted">{label}</dt>
+                  <dd class="mt-2 font-mono text-lg text-acid">≈ {size}</dd>
+                  <dd class="text-sm text-muted">{bytes}</dd>
+                </div>
+              ))
+            }
+          </dl>
+        </div>
+      </section>
+    </main>
+    <footer class="border-t border-line">
+      <div class="frame flex flex-wrap justify-between gap-4 py-6 text-sm">
+        <a class="text-link" href={home}>Back to Blindfold</a>
+        <a class="text-link" href={`${repository}/blob/main/scripts/run_eml_ckks_test.py`}
+          >View the benchmark runner <span aria-hidden="true">↗</span></a
+        >
+      </div>
+    </footer>
+  </body>
+</html>
+
+<style>
+  @reference "../styles/global.css";
+
+  .benchmark-table {
+    @apply w-full text-left text-sm;
+  }
+
+  .benchmark-table th,
+  .benchmark-table td {
+    @apply px-3 py-3 sm:px-5;
+  }
+
+  .benchmark-table thead {
+    @apply text-xs text-muted sm:text-sm;
+  }
+
+  .benchmark-table tbody tr {
+    @apply border-t border-line;
+  }
+
+  .benchmark-table tbody th {
+    @apply font-medium;
+  }
+
+  .benchmark-table :is(th, td):not(:first-child) {
+    @apply text-right;
+  }
+
+  .benchmark-table td {
+    @apply font-mono tabular-nums;
+  }
+</style>

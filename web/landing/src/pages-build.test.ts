@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { Window } from "happy-dom";
 import { expect, it } from "vitest";
 
 it("exports the landing page with working asset URLs under a Pages project path", () => {
@@ -13,7 +14,7 @@ it("exports the landing page with working asset URLs under a Pages project path"
   try {
     execFileSync(process.execPath, ["scripts/astro.mjs", "build", "--outDir", outDir], {
       cwd: landingDir,
-      env: { ...process.env, PAGES_BASE_PATH: basePath },
+      env: { ...process.env, BASE_URL: undefined, PAGES_BASE_PATH: basePath },
     });
 
     const html = readFileSync(join(outDir, "index.html"), "utf8");
@@ -25,6 +26,29 @@ it("exports the landing page with working asset URLs under a Pages project path"
       expect(url.startsWith(`${basePath}/_astro/`)).toBe(true);
       expect(existsSync(join(outDir, url.slice(basePath.length + 1)))).toBe(true);
     }
+
+    const { document } = new Window();
+    document.body.innerHTML = html;
+    expect(document.querySelector("nav a:last-child")?.getAttribute("href")).toBe(
+      `${basePath}/benchmark/`,
+    );
+
+    document.body.innerHTML = readFileSync(join(outDir, "benchmark", "index.html"), "utf8");
+    expect(document.querySelector("nav .brand")?.getAttribute("href")).toBe(`${basePath}/`);
+    expect(document.querySelector("h1")?.textContent).toBe("Local vs. encrypted scoring");
+    const rowCells = (table: number) =>
+      Array.from(document.querySelectorAll("table")[table].querySelectorAll("tbody tr"), (row) =>
+        Array.from(row.children, (cell) => cell.textContent),
+      );
+    expect(rowCells(0)).toEqual([
+      ["Accuracy", "95%", "95%"],
+      ["Spam recall", "90%", "90%"],
+      ["False-positive rate", "0%", "0%"],
+    ]);
+    expect(rowCells(1)).toContainEqual(["Client wall-clock", "192.51", "324.76"]);
+    expect(document.querySelector("main")?.textContent).toContain(
+      "Local plaintext scoring was not timed",
+    );
   } finally {
     rmSync(outDir, { recursive: true, force: true });
   }

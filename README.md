@@ -18,6 +18,10 @@ The client embeds a message locally, encrypts the embedding, and sends only ciph
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how to work against the contracts.
 
+## CKKS benchmark
+
+See the [local vs. encrypted benchmark](https://belfort-blindfold.vercel.app/benchmark/) for classification parity on 40 held-out emails, measured Belfort eML latency, and ciphertext sizes. The [evaluation notes](docs/classifier-eval.md#verified-real-belfort-eml-ckks-encrypted-evaluation) and [benchmark runner](scripts/run_eml_ckks_test.py) document the run.
+
 ## How the model improves
 
 **Why pool weekly retrains?** One app may see only a handful of reports. The planned weekly retrains can combine reports from every app that opts in to pooled training with public corpora, giving the model a chance to learn from campaigns that any single app sees rarely. A self-hosted on-device scorer also ships its classifier weights to users, including spammers who could inspect its decision boundary directly. Server-side self-hosting can keep weights private but does not gain the shared report pool.

@@ -2,6 +2,7 @@
 import "../styles/global.css";
 
 const repository = "https://github.com/rickkdev/belfort-blindfold";
+const benchmarkUrl = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/benchmark/`;
 const sdkExample = `from blindfold_sdk import BlindfoldClient
 
 client = BlindfoldClient(api_key="bfk_live_...", base_url="http://localhost:8000")
@@ -53,6 +54,7 @@ const steps = [
         <div class="flex flex-wrap gap-x-6 gap-y-2 text-sm">
           <a href="#how-it-works">How it works</a>
           <a href="#pricing">Pricing</a>
+          <a href={benchmarkUrl}>Benchmark</a>
         </div>
       </nav>
     </header>
