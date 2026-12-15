@@ -34,6 +34,9 @@ it("exports the landing page with working asset URLs under a Pages project path"
       `${basePath}/benchmark/`,
     );
     expect(document.querySelector('nav a[href="#faq"]')?.textContent).toBe("FAQ");
+    expect(document.querySelector("#hero-benchmark")?.getAttribute("href")).toBe(
+      `${basePath}/benchmark/`,
+    );
     const faqHeadings = Array.from(
       document.querySelectorAll("#faq h3"),
       (heading) => heading.textContent,
@@ -112,10 +115,26 @@ it("puts the interactive scoring demo immediately after the intro in the root ex
       "#score-tester",
     );
     expect(document.querySelector("main > section:nth-child(2)")?.id).toBe("score-tester");
+    const heroBenchmark = document.querySelector("main > section:first-child #hero-benchmark");
+    expect(heroBenchmark?.getAttribute("href")).toBe("/benchmark/");
+    expect(
+      Array.from(heroBenchmark?.querySelectorAll("strong") ?? [], (stat) => stat.textContent),
+    ).toEqual(["40 ms", "0/40", "15.88 MiB", "0.9918"]);
+    expect(heroBenchmark?.textContent).toContain("Plaintext ROC-AUC");
+    expect(heroBenchmark?.textContent).toContain("7.65e-6 max logit difference");
     const form = document.querySelector("#score-tester form");
     expect(form?.getAttribute("action")).toBe("/api/mock-score");
     expect(form?.getAttribute("aria-describedby")).toBe("score-warning");
     expect(document.querySelector("#score-warning")?.textContent).toContain("NOT CKKS encryption");
+    expect(
+      Array.from(form?.querySelectorAll("[data-example-text]") ?? [], (preset) =>
+        preset.textContent?.trim(),
+      ),
+    ).toEqual(["Phishing DM", "Payment scam", "Normal chat"]);
+    expect(document.querySelector("#contact-form")).toBeNull();
+    expect(document.querySelector("footer a")?.getAttribute("href")).toBe(
+      "https://github.com/rickkdev/belfort-blindfold",
+    );
   } finally {
     rmSync(outDir, { recursive: true, force: true });
   }
