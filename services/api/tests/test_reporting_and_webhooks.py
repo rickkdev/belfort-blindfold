@@ -317,6 +317,32 @@ def test_coordinated_label_flip_poisoning_alert() -> None:
     assert r1_after.flip_violations == 0
     assert r1_after.trust_score >= r1_before.trust_score
 
+    # Reporter flipping phishing -> not_spam -> phishing must be penalized on the reversal too
+    assert (
+        client.post(
+            "/v1/reports",
+            headers=headers,
+            json=_report_payload(msg, label="not_spam", reporter="r1"),
+        ).status_code
+        == 202
+    )
+    r1_flipped = app.state.store.get_reporter_trust(tenant_id, _reporter_hash("r1"))
+    assert r1_flipped is not None
+    assert r1_flipped.flip_violations == 1
+
+    assert (
+        client.post(
+            "/v1/reports",
+            headers=headers,
+            json=_report_payload(msg, label="phishing", reporter="r1"),
+        ).status_code
+        == 202
+    )
+    r1_reversed = app.state.store.get_reporter_trust(tenant_id, _reporter_hash("r1"))
+    assert r1_reversed is not None
+    assert r1_reversed.flip_violations == 2
+    assert r1_reversed.trust_score < r1_flipped.trust_score
+
 
 def test_webhook_signing_verification_and_delivery() -> None:
     secret = "whsec_test_secret_123"

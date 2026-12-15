@@ -152,12 +152,12 @@ class ReportingService:
         if len(distinct_reporters) < self._settings.poisoning_min_conflicting_reporters:
             return None, False
 
-        # Only penalize a reporter who flipped their own prior label or disagrees with the
+        # Only penalize a reporter who flipped from their own last label or disagrees with the
         # earliest recorded label for this text; consistent reporters keep their trust.
         earliest_label = observations[0][0]
-        prior_own_labels = {lbl for lbl, rep in observations[:-1] if rep == reporter_id_hash}
+        prior_own = [lbl for lbl, rep in observations[:-1] if rep == reporter_id_hash]
         reporter_flipped = (current_label != earliest_label) or (
-            bool(prior_own_labels) and current_label not in prior_own_labels
+            bool(prior_own) and prior_own[-1] != current_label
         )
 
         alert = self._store.save_poisoning_alert(
