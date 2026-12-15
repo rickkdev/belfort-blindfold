@@ -18,6 +18,14 @@ The client embeds a message locally, encrypts the embedding, and sends only ciph
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how to work against the contracts.
 
+## Hosted mock-v1 research preview
+
+[Try the message scorer](https://belfort-blindfold.vercel.app/#score-tester) or call
+`POST /api/mock-score` with synthetic email or SMS text. The research preview sends
+plaintext to a server-side logistic regression classifier; it does **not** use CKKS
+encryption and is separate from the encrypted `/v1/score` contract. Do not submit real
+private messages. See the [preview API and training instructions](web/landing/README.md#mock-v1-research-preview).
+
 ## CKKS benchmark
 
 See the [local vs. encrypted benchmark](https://belfort-blindfold.vercel.app/benchmark/) for classification parity on 40 held-out emails, measured Belfort eML latency, and ciphertext sizes. The [evaluation notes](docs/classifier-eval.md#verified-real-belfort-eml-ckks-encrypted-evaluation) and [benchmark runner](scripts/run_eml_ckks_test.py) document the run.
