@@ -676,6 +676,7 @@ class ApiStore:
         expires_iso = _iso(now + timedelta(days=retention_days))
 
         with self._lock:
+            self._conn.execute("DELETE FROM reports WHERE expires_at <= ?", (now_iso,))
             existing = self._conn.execute(
                 """
                 SELECT report_id, message_encrypted, label, reported_at, received_at,
@@ -688,6 +689,7 @@ class ApiStore:
                 (tenant_id, text_hash, now_iso),
             ).fetchone()
             if existing is not None:
+                self._conn.commit()
                 return ReportInsertResult(
                     report=self._row_to_stored_report(existing),
                     deduplicated=True,
@@ -742,6 +744,8 @@ class ApiStore:
     ) -> tuple[list[StoredReport], str | None]:
         now_iso = _iso(now)
         with self._lock:
+            self._conn.execute("DELETE FROM reports WHERE expires_at <= ?", (now_iso,))
+            self._conn.commit()
             if cursor is not None:
                 cursor_received, cursor_id = _decode_cursor(cursor)
                 rows = self._conn.execute(

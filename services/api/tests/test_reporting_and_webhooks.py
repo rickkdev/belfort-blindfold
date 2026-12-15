@@ -176,12 +176,12 @@ def test_encryption_at_rest_dedup_pagination_and_tenant_isolation() -> None:
     assert len(pooled) == 3
     assert all(row.tenant_id == tenant_a for row in pooled)
 
-    # Retention window hides and purges expired reports
+    # Retention window hides and physically purges expired reports from SQLite
     now[0] = t0 + timedelta(days=31)
     expired_page = ReportPage.model_validate(client.get("/v1/reports", headers=headers_a).json())
     assert expired_page.reports == []
-    purged = app.state.store.purge_expired_reports(now[0])
-    assert purged == 4
+    remaining = app.state.store._conn.execute("SELECT COUNT(*) AS cnt FROM reports").fetchone()
+    assert int(remaining["cnt"]) == 0
 
 
 def test_report_rate_limits_and_flood_cap_trust_penalty() -> None:
