@@ -1,7 +1,6 @@
 """The `mock-v1` ciphertext codec (contracts/mock-ciphertext.md). NOT encryption."""
 
 import base64
-import binascii
 import hashlib
 import hmac
 import os
@@ -54,7 +53,7 @@ def evaluation_key_b64(seed: bytes) -> str:
 def seed_from_evaluation_key(value: str) -> bytes:
     try:
         seed = base64.b64decode(value, validate=True)
-    except binascii.Error as exc:
+    except ValueError as exc:  # binascii.Error, or non-ASCII text
         raise MockCiphertextError("mock_evaluation_key is not valid base64") from exc
     _check_seed(seed)
     return seed
@@ -117,7 +116,7 @@ def to_b64(blob: bytes) -> str:
 def from_b64(value: str) -> bytes:
     try:
         return base64.b64decode(value, validate=True)
-    except binascii.Error as exc:
+    except ValueError as exc:  # binascii.Error, or non-ASCII text
         raise MockCiphertextError("ciphertext is not valid base64") from exc
 
 

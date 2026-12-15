@@ -157,3 +157,13 @@ def test_chunked_body_over_limit_rejected(client: TestClient) -> None:
     res = client.post("/v1/key-sets", content=chunks())
     assert res.status_code == 413
     assert _error_code(res) == "payload_too_large"
+
+
+def test_non_ascii_evaluation_key_rejected(client: TestClient) -> None:
+    res = client.post(
+        "/v1/key-sets",
+        headers=AUTH,
+        json={"model_version": DEFAULT_MODEL_VERSION, "mock_evaluation_key": "ключ"},
+    )
+    assert res.status_code == 400
+    assert _error_code(res) == "invalid_request"

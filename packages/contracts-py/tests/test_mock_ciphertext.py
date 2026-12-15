@@ -55,3 +55,11 @@ def test_vectors_decrypt() -> None:
     for case in data["cases"]:
         values = mc.decrypt(seed, mc.from_b64(case["ciphertext_b64"]))
         assert list(values) == case["values"]
+
+
+@pytest.mark.parametrize("value", ["not base64!", "ключ"])
+def test_bad_base64_raises_codec_error(value: str) -> None:
+    with pytest.raises(mc.MockCiphertextError, match="base64"):
+        mc.seed_from_evaluation_key(value)
+    with pytest.raises(mc.MockCiphertextError, match="base64"):
+        mc.from_b64(value)
