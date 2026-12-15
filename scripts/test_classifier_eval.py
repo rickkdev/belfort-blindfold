@@ -8,7 +8,7 @@ import numpy as np
 import torch
 
 from classifier_data import Sample, deduplicate, download, email_body
-from classifier_eval import low_fpr_threshold, make_model, projected, score_metrics
+from classifier_eval import embeddings, low_fpr_threshold, make_model, projected, score_metrics
 
 
 class ClassifierEvaluationTest(unittest.TestCase):
@@ -35,6 +35,26 @@ class ClassifierEvaluationTest(unittest.TestCase):
         for dtype in (np.float32, np.float64):
             self.assertEqual(score_metrics(labels, scores.astype(dtype), threshold)["fp"], 0)
             self.assertEqual(score_metrics(labels, scores.astype(dtype), threshold)["tp"], 1)
+
+    def test_interrupted_embedding_write_leaves_no_cache(self):
+        class Embedder:
+            def encode(self, texts, **kwargs):
+                return np.zeros((len(texts), 384), dtype=np.float32)
+
+        def interrupted(out, *_args, **_kwargs):
+            out.write(b"\x93NUMPY")
+            raise OSError("interrupted")
+
+        with tempfile.TemporaryDirectory() as directory:
+            cache = Path(directory)
+            with patch("classifier_eval.np.save", side_effect=interrupted), self.assertRaisesRegex(
+                OSError, "interrupted",
+            ):
+                embeddings(Embedder(), ["message"], cache, 32)
+            self.assertEqual(list(cache.iterdir()), [])
+            vectors = embeddings(Embedder(), ["message"], cache, 32)
+            with patch.object(Embedder, "encode", side_effect=AssertionError("cache was not reused")):
+                np.testing.assert_array_equal(embeddings(Embedder(), ["message"], cache, 32), vectors)
 
     def test_dedup_groups_model_visible_text_and_drops_disagreement(self):
         def tokenizer(texts, max_length, **_):

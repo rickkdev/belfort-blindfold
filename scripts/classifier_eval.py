@@ -17,7 +17,7 @@ from sklearn.model_selection import train_test_split
 from threadpoolctl import threadpool_limits
 from torch import nn
 
-from classifier_data import deduplicate, load_samples
+from classifier_data import atomic_write, deduplicate, load_samples
 
 MODEL_ID = "sentence-transformers/all-MiniLM-L6-v2"
 REVISION = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
@@ -153,7 +153,8 @@ def embeddings(embedder, texts, output, batch_size):
         vectors = embedder.encode(
             texts, batch_size=batch_size, normalize_embeddings=True, show_progress_bar=True,
         )
-        np.save(location, vectors, allow_pickle=False)
+        with atomic_write(location) as out:
+            np.save(out, vectors, allow_pickle=False)
     return np.load(location, allow_pickle=False)
 
 
