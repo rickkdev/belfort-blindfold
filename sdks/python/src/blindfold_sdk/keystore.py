@@ -3,6 +3,7 @@
 import base64
 import json
 import os
+import secrets
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -86,8 +87,10 @@ class FileKeyStore:
             "model_version": material.model_version,
             "expires_at": material.expires_at.isoformat() if material.expires_at else None,
         }
-        tmp_path = self.path.with_name(f".{self.path.name}.{os.getpid()}.tmp")
-        fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        tmp_path = self.path.with_name(
+            f".{self.path.name}.{os.getpid()}.{secrets.token_hex(8)}.tmp"
+        )
+        fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
                 json.dump(payload, handle, indent=2)

@@ -340,6 +340,20 @@ describe("BlindfoldClient", () => {
       expect(reloaded?.modelVersion).toBe(DEFAULT_MODEL_VERSION);
       expect(reloaded?.seed.length).toBe(32);
 
+      // Overlapping concurrent saves must not collide on temp files or corrupt JSON.
+      await Promise.all(
+        Array.from({ length: 10 }, (_, idx) =>
+          store.save({
+            seed: mockCiphertext.generateSeed(),
+            keySetId: `ks_${idx.toString(16).padStart(32, "0")}`,
+            modelVersion: DEFAULT_MODEL_VERSION,
+          }),
+        ),
+      );
+      const afterConcurrent = await store.load();
+      expect(afterConcurrent?.seed.length).toBe(32);
+      expect(afterConcurrent?.keySetId?.startsWith("ks_")).toBe(true);
+
       await store.clear();
       expect(await store.load()).toBeUndefined();
     } finally {

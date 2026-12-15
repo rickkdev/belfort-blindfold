@@ -1,4 +1,5 @@
 /** Client-side key generation and storage for Blindfold encryption seeds. */
+import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
@@ -98,11 +99,13 @@ export class FileKeyStore implements KeyStore {
       model_version: material.modelVersion ?? null,
       expires_at: material.expiresAt ?? null,
     };
-    const tmpPath = join(dir, `.blindfold-key.${process.pid}.${Date.now()}.tmp`);
+    const unique = randomBytes(8).toString("hex");
+    const tmpPath = join(dir, `.blindfold-key.${process.pid}.${unique}.tmp`);
     try {
       await writeFile(tmpPath, `${JSON.stringify(payload, null, 2)}\n`, {
         encoding: "utf8",
         mode: 0o600,
+        flag: "wx",
       });
       await chmod(tmpPath, 0o600);
       await rename(tmpPath, this.path);
