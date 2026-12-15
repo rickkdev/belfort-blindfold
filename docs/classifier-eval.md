@@ -108,6 +108,36 @@ All six runs loaded the trained float32 checkpoints with a fixed batch-1 input. 
 
 Warm client-side MiniLM latency, including tokenization and pooling but excluding model load, encryption, and RPC: **23.7 ms p50 / 35.8 ms p95 on email** and **6.4 ms p50 / 9.7 ms p95 on SMS** (100 held-out samples each, batch 1, four threads on an Intel Xeon VM).
 
+## Local 10,000-email held-out benchmark
+
+This CPU-only rerun reserved **10,000 deduplicated emails** from the same SpamAssassin and phishing corpora, stratified by source and label. The remaining emails were split 75/25 for training and threshold calibration, with no test overlap. SMS kept its original split and is excluded from the email metrics below. The run took **12m 11.519s** on four threads, including CPU embeddings and model training; it used **zero Belfort credits** and did not run encrypted inference.
+
+| Email corpus | Train ham / positive | Calibration ham / positive | Test ham / positive |
+| --- | ---: | ---: | ---: |
+| Pooled email | 5,243 / 2,966 | 1,748 / 989 | 6,387 / 3,613 |
+| SpamAssassin | 1,603 / 593 | 534 / 198 | 1,953 / 722 |
+| Phishing | 3,640 / 2,373 | 1,214 / 791 | 4,434 / 2,891 |
+
+Pooled email float32 results. Operating-point cells show **precision / recall / observed FPR**, in percent. The targets apply to calibration, not the test set.
+
+| Model | ROC-AUC | 0.1% calibration target | 1% calibration target |
+| --- | ---: | ---: | ---: |
+| Square 384 | 0.9918 | 99.35 / 76.03 / 0.282 | 98.16 / 89.90 / 0.955 |
+| Linear 384 | 0.9826 | 100.00 / 30.53 / 0.000 | 97.34 / 81.07 / 1.253 |
+| TF-IDF + LR | 0.9965 | 99.76 / 70.08 / 0.094 | 98.48 / 93.47 / 0.814 |
+| Square 128 | 0.9792 | 99.83 / 32.96 / 0.031 | 97.77 / 75.20 / 0.971 |
+| Linear 128 | 0.9544 | 100.00 / 23.22 / 0.000 | 96.89 / 56.10 / 1.018 |
+| Square 64 | 0.9567 | 99.53 / 23.44 / 0.063 | 97.35 / 59.95 / 0.924 |
+| Linear 64 | 0.9197 | 98.46 / 7.09 / 0.063 | 95.96 / 39.47 / 0.939 |
+
+At both thresholds, **0/10,000 Square 384** logits were within ±7.65 × 10⁻⁶ (the largest CKKS error observed in the separate 40-email run below), and **0/10,000** were within ±10⁻⁴. For Linear 384, the counts were **0/10,000** and **1/10,000**, respectively, at each threshold. These are distances to the plaintext decision thresholds, not CKKS measurements or an error bound. The corpora do not establish a production inbox FPR.
+
+See the [aggregate results snapshot](results-10k.json). With the offline Python dependencies installed, reproduce from the repository root:
+
+```sh
+.venv/bin/python scripts/classifier_eval.py --email-test-size 10000 --threads 4 --output .classifier-eval-10k
+```
+
 ## Verified Real Belfort eML CKKS Encrypted Evaluation
 
 Deployment `d_1f7596dc` ran model `m_e924a6da` on an `rtx-pro-6000`. The model was the trained `SquareMLP` (`Linear(384, 32) → x² → Linear(32, 1)`) on `all-MiniLM-L6-v2` embeddings. Model `m_2ddf7929` was an earlier registration used to verify native client compilation, not the model ID on this deployment.

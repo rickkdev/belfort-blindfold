@@ -1,4 +1,5 @@
 .classifier-eval/
+.classifier-eval-10k/
 .venv/
 __pycache__/
 
