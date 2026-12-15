@@ -69,6 +69,14 @@ def test_consent_required_rejects_without_storing_or_counting_usage() -> None:
     assert res.status_code == 422
     assert _error_code(res) == "consent_required"
 
+    # Non-boolean truthy values (e.g. "true", 1) must not satisfy literal boolean consent=true
+    for bad_consent in ("true", 1):
+        payload = _report_payload(consent=True)
+        payload["consent"] = bad_consent
+        coerced = client.post("/v1/reports", headers=headers, json=payload)
+        assert coerced.status_code == 422
+        assert _error_code(coerced) == "consent_required"
+
     page = ReportPage.model_validate(client.get("/v1/reports", headers=headers).json())
     assert page.reports == []
     usage = Usage.model_validate(client.get("/v1/usage", headers=headers).json())

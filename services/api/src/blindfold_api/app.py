@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -421,7 +422,7 @@ def create_app(
     # ------------------------------------------------------------------
 
     @app.post("/v1/reports", status_code=202, response_model=ReportAccepted, tags=["reports"])
-    def create_report(
+    async def create_report(
         body: ReportRequest,
         request: Request,
         response: Response,
@@ -457,7 +458,8 @@ def create_app(
             "IP report rate limit exceeded",
         )
 
-        if not body.consent:
+        raw_payload = json.loads(await request.body())
+        if not isinstance(raw_payload, dict) or raw_payload.get("consent") is not True:
             raise ApiError(ErrorCode.CONSENT_REQUIRED, "Reports require consent=true")
 
         now = now_fn()
