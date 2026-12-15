@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "web/landing/**"
+      - "docs/results-10k.json"
       - ".github/workflows/pages.yml"
       - "package.json"
       - "package-lock.json"
