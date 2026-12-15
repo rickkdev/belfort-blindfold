@@ -288,24 +288,21 @@ export class BlindfoldClient {
       throw new Error(`threshold must be in [0, 1], got ${activeThreshold}`);
     }
     const features = this.projector ? this.projector.project(embedding) : embedding;
-    const material = await this.ensureKeySet();
-    if (!material.keySetId) {
-      throw new CipherError("Key set registration did not yield a key_set_id");
+    let material = await this.ensureKeySet();
+    let scoreResp: ScoreResponse;
+    try {
+      scoreResp = await this.postScore(material, features);
+    } catch (err) {
+      if (
+        !(err instanceof ApiError) ||
+        (err.code !== "not_found" && err.code !== "key_set_not_ready")
+      ) {
+        throw err;
+      }
+      // Scorer may have restarted or evicted the cached key set; re-register once.
+      material = await this.ensureKeySet({ forceNew: true });
+      scoreResp = await this.postScore(material, features);
     }
-
-    const requestBody: ScoreRequest = {
-      model_version: this.modelVersion,
-      key_set_id: material.keySetId,
-      ciphertext_encoding: this.cipher.encoding,
-      ciphertext: this.cipher.encryptEmbedding(material.seed, features),
-    };
-    const resp = await this.fetchImpl(`${this.baseUrl}/v1/score`, {
-      method: "POST",
-      headers: this.authHeaders(true),
-      body: JSON.stringify(requestBody),
-    });
-    await this.raiseForResponse(resp);
-    const scoreResp = (await resp.json()) as ScoreResponse;
     if (scoreResp.model_version !== this.modelVersion) {
       throw new ModelVersionMismatchError(
         `Server scored with "${scoreResp.model_version}", expected "${this.modelVersion}"`,
@@ -333,6 +330,28 @@ export class BlindfoldClient {
       requestId: scoreResp.request_id,
       latencyMs: scoreResp.latency_ms,
     };
+  }
+
+  private async postScore(
+    material: StoredKeyMaterial,
+    features: readonly number[],
+  ): Promise<ScoreResponse> {
+    if (!material.keySetId) {
+      throw new CipherError("Key set registration did not yield a key_set_id");
+    }
+    const requestBody: ScoreRequest = {
+      model_version: this.modelVersion,
+      key_set_id: material.keySetId,
+      ciphertext_encoding: this.cipher.encoding,
+      ciphertext: this.cipher.encryptEmbedding(material.seed, features),
+    };
+    const resp = await this.fetchImpl(`${this.baseUrl}/v1/score`, {
+      method: "POST",
+      headers: this.authHeaders(true),
+      body: JSON.stringify(requestBody),
+    });
+    await this.raiseForResponse(resp);
+    return (await resp.json()) as ScoreResponse;
   }
 
   /**

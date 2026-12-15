@@ -44,6 +44,7 @@ function createMockFetch(serverModelVersion = DEFAULT_MODEL_VERSION): {
   fetchImpl: typeof globalThis.fetch;
   reports: ReportRequest[];
   keySetRegistrations: number;
+  clearKeySets: () => void;
 } {
   const keySets = new Map<string, { seed: Uint8Array; modelVersion: string }>();
   const reports: ReportRequest[] = [];
@@ -185,6 +186,9 @@ function createMockFetch(serverModelVersion = DEFAULT_MODEL_VERSION): {
     get keySetRegistrations() {
       return state.keySetRegistrations;
     },
+    clearKeySets() {
+      keySets.clear();
+    },
   };
 }
 
@@ -225,6 +229,13 @@ describe("BlindfoldClient", () => {
     expect(res2.keySetId).toBe(res1.keySetId);
     expect(mock.keySetRegistrations).toBe(1);
     expect(res2.flagged).toBe(expectedProb >= 0.99);
+
+    // Simulate scorer restart losing all registered key sets; client must re-register and recover.
+    mock.clearKeySets();
+    const res3 = await client.score(text);
+    expect(res3.keySetId).not.toBe(res1.keySetId);
+    expect(mock.keySetRegistrations).toBe(2);
+    expect(res3.logit).toBeCloseTo(expectedLogit, 12);
   });
 
   it("rejects wrong-key decryption in MockV1Cipher", () => {

@@ -84,6 +84,17 @@ def test_score_round_trip_against_mock_eml() -> None:
     assert res2.flagged is (expected_prob >= 0.99)
 
 
+def test_score_recovers_after_scorer_evicts_key_set() -> None:
+    client, scorer = _mock_eml_client(threshold=0.5)
+    res1 = client.score("before restart")
+    # Simulate scorer restart / key-set loss.
+    scorer.release_key_set(res1.key_set_id)
+
+    res2 = client.score("after restart")
+    assert res2.key_set_id != res1.key_set_id
+    assert res2.key_set_id.startswith("ks_")
+
+
 def test_cipher_round_trip_and_wrong_key_rejection() -> None:
     cipher = MockV1Cipher()
     seed_a = cipher.generate_seed()

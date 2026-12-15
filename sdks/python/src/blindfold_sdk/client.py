@@ -274,23 +274,15 @@ class BlindfoldClient:
             self.projector.project(embedding) if self.projector is not None else embedding
         )
         material = self.ensure_key_set()
-        if material.key_set_id is None:
-            raise CipherError("Key set registration did not yield a key_set_id")
+        try:
+            score_resp = self._post_score(material, features)
+        except ApiError as exc:
+            if exc.code not in {ErrorCode.NOT_FOUND, ErrorCode.KEY_SET_NOT_READY}:
+                raise
+            # Scorer may have restarted or evicted the cached key set; re-register once.
+            material = self.ensure_key_set(force_new=True)
+            score_resp = self._post_score(material, features)
 
-        ciphertext_b64 = self.cipher.encrypt_embedding(material.seed, features)
-        request_body = ScoreRequest(
-            model_version=self.model_version,
-            key_set_id=material.key_set_id,
-            ciphertext_encoding=self.cipher.encoding,
-            ciphertext=ciphertext_b64,
-        )
-        resp = self._http.post(
-            f"{self._base_url}/v1/score",
-            headers=self._headers(),
-            json=request_body.model_dump(mode="json"),
-        )
-        self._raise_for_response(resp)
-        score_resp = ScoreResponse.model_validate(resp.json())
         if score_resp.model_version != self.model_version:
             raise ModelVersionMismatchError(
                 f"Server scored with {score_resp.model_version!r}, expected {self.model_version!r}",
@@ -315,6 +307,28 @@ class BlindfoldClient:
             request_id=score_resp.request_id,
             latency_ms=score_resp.latency_ms,
         )
+
+    def _post_score(
+        self,
+        material: StoredKeyMaterial,
+        features: Sequence[float],
+    ) -> ScoreResponse:
+        if material.key_set_id is None:
+            raise CipherError("Key set registration did not yield a key_set_id")
+        ciphertext_b64 = self.cipher.encrypt_embedding(material.seed, features)
+        request_body = ScoreRequest(
+            model_version=self.model_version,
+            key_set_id=material.key_set_id,
+            ciphertext_encoding=self.cipher.encoding,
+            ciphertext=ciphertext_b64,
+        )
+        resp = self._http.post(
+            f"{self._base_url}/v1/score",
+            headers=self._headers(),
+            json=request_body.model_dump(mode="json"),
+        )
+        self._raise_for_response(resp)
+        return ScoreResponse.model_validate(resp.json())
 
     def report(
         self,
