@@ -938,6 +938,56 @@ class ApiStore:
             updated_at=_parse_iso(str(row["updated_at"])),
         )
 
+    def update_reporter_trust(
+        self,
+        tenant_id: str,
+        reporter_id_hash: str,
+        now: datetime,
+        *,
+        initial_trust: float = 0.7,
+        min_trust: float = 0.05,
+        max_trust: float = 1.0,
+        is_flood: bool = False,
+        is_flip: bool = False,
+    ) -> ReporterTrustRecord:
+        """Atomically read, update, and persist a reporter's trust record under the store lock."""
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT trust_score, total_reports, flood_violations, flip_violations
+                FROM reporter_trust
+                WHERE tenant_id = ? AND reporter_id_hash = ?
+                """,
+                (tenant_id, reporter_id_hash),
+            ).fetchone()
+            score = float(row["trust_score"]) if row else initial_trust
+            total = int(row["total_reports"]) if row else 0
+            floods = int(row["flood_violations"]) if row else 0
+            flips = int(row["flip_violations"]) if row else 0
+
+            if is_flood:
+                next_score = max(min_trust, round(score * 0.5, 4))
+                floods += 1
+            elif is_flip:
+                next_score = max(min_trust, round(score * 0.6, 4))
+                total += 1
+                flips += 1
+            else:
+                next_score = min(max_trust, round(score + 0.02, 4))
+                total += 1
+
+            record = ReporterTrustRecord(
+                tenant_id=tenant_id,
+                reporter_id_hash=reporter_id_hash,
+                trust_score=next_score,
+                total_reports=total,
+                flood_violations=floods,
+                flip_violations=flips,
+                updated_at=now,
+            )
+            self.upsert_reporter_trust(record)
+            return record
+
     def upsert_reporter_trust(self, record: ReporterTrustRecord) -> None:
         with self._lock:
             self._conn.execute(
