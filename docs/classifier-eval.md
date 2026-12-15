@@ -2,7 +2,7 @@
 
 CPU-only offline inference benchmark. No Belfort deployment, credits, or encrypted inference. The public downloaders fetch corpora and model files; they do not send messages to a service, follow URLs in messages, or feed a live mail system.
 
-**Recommendation:** advance the full 384-dimensional square MLP as a private **second-opinion / shadow-mode** candidate, not a standalone inbox filter to sell to Superhuman. It led the encrypted-ready heads and passed Belfort's local MLIR frontend. On pooled held-out email, it recovered **71.65%** of positives at **0.075%** observed FPR and **92.07%** at **0.860%** FPR. At the stricter threshold it still missed 429 of 1,513 positives; its two false positives among 2,675 negatives give a one-sided 95% binomial upper FPR bound of 0.235% even assuming independent messages. That does not establish a ≤0.1% population FPR.
+**Recommendation:** advance the full 384-dimensional square MLP as a private **second-opinion / shadow-mode** candidate, not a standalone inbox filter to sell to Superhuman. It led the encrypted-ready heads and passed Belfort's local MLIR frontend. On pooled held-out email, it recovered **66.05%** of positives at **0.075%** observed FPR and **93.39%** at **1.047%** FPR, exceeding the looser calibration target on test. At the stricter threshold it still missed 514 of 1,514 positives; its two false positives among 2,675 negatives give a one-sided 95% binomial upper FPR bound of 0.235% even assuming independent messages. That does not establish a ≤0.1% population FPR.
 
 ## Inputs and method
 
@@ -13,7 +13,7 @@ CPU-only offline inference benchmark. No Belfort deployment, credits, or encrypt
 | [Phishing Email Dataset](https://huggingface.co/datasets/zefang-liu/phishing-email-dataset/tree/34085a032c123ca237f314a01a67909cdea35e34) | HF mirror pinned at `34085a032c123ca237f314a01a67909cdea35e34`; both the mirror and [Kaggle upstream](https://www.kaggle.com/datasets/subhajournal/phishingemails) list LGPL-3.0. The card does not independently establish rights to the underlying messages. |
 | [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/tree/1110a243fdf4706b3f48f1d95db1a4f5529b4d41) | Apache-2.0; client-side CPU embedding, 384 float32 values, normalized, first 256 wordpieces max (including special tokens). |
 
-SpamAssassin uses the preferred MIME text part, stripping markup from HTML fallback and ignoring headers and attachments. The phishing mirror supplies preprocessed text; SMS uses the provided message. All text is capped at 65,536 characters, Unicode-normalized and whitespace-collapsed. Identical case-insensitive, truncated MiniLM token sequences are grouped globally before splitting; one copy per consistent-label group is retained, and conflicting groups are discarded. This catches exact and model-visible duplicates, not near-duplicates with different tokens. Corpus hashes and cleaning counts are emitted in `results.json`.
+SpamAssassin uses the preferred MIME text part, falling back to HTML if plaintext is absent or blank. It strips HTML markup and ignores headers and attachments. The phishing mirror supplies preprocessed text; SMS uses the provided message. All text is capped at 65,536 characters, Unicode-normalized and whitespace-collapsed. Identical case-insensitive, truncated MiniLM token sequences are grouped globally before splitting; one copy per consistent-label group is retained, and conflicting groups are discarded. This catches exact and model-visible duplicates, not near-duplicates with different tokens. Corpus hashes, cleaning counts, and unrounded benchmark metrics are in [`results.json`](results.json).
 
 Seeded 60/20/20 train/calibration/test split stratified by source and label. Fit on pooled training records; “positive” means the original spam or phishing label. Fit no parameters on test messages. LR compiles as one `nn.Linear(d, 1)`, and the square MLP uses `Linear(d, 32) → x² → Linear(32, 1)`; both return raw logits. Project to 128 or 64 using a fixed seeded orthogonal projection on the client after embedding, with no fitting to data. TF-IDF + LR is a plaintext comparator using word unigrams/bigrams on the longer normalized text; its vectorizer is trained only on the training split.
 
@@ -21,9 +21,9 @@ At each target FPR, calibrate one threshold on pooled email negatives and a sepa
 
 | Dataset | Raw rows | Retained | Train −/+ | Calibration −/+ | Test −/+ |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Pooled email | 24,696 | 20,941 | 8,027 / 4,538 | 2,676 / 1,512 | 2,675 / 1,513 |
-| SpamAssassin | 6,046 | 5,597 | 2,454 / 904 | 818 / 301 | 818 / 302 |
-| Phishing | 18,650 | 15,344 | 5,573 / 3,634 | 1,858 / 1,211 | 1,857 / 1,211 |
+| Pooled email | 24,696 | 20,946 | 8,027 / 4,541 | 2,676 / 1,513 | 2,675 / 1,514 |
+| SpamAssassin | 6,046 | 5,603 | 2,454 / 908 | 818 / 302 | 818 / 303 |
+| Phishing | 18,650 | 15,343 | 5,573 / 3,633 | 1,858 / 1,211 | 1,857 / 1,211 |
 | UCI SMS | 5,574 | 5,159 | 2,710 / 385 | 903 / 129 | 904 / 128 |
 
 ## Held-out results
@@ -34,63 +34,64 @@ Operating-point cells are **precision / recall / observed FPR**, all in percent.
 
 | Model | ROC-AUC | 0.1% calibration target | 1% calibration target |
 | --- | ---: | ---: | ---: |
-| TF-IDF + LR | 0.9986 | 99.91 / 74.55 / 0.04 | 98.14 / 97.62 / 1.05 |
-| Linear 384 | 0.9864 | 99.86 / 46.93 / 0.04 | 98.02 / 81.89 / 0.93 |
-| **Square 384** | **0.9950** | **99.82 / 71.65 / 0.07** | **98.38 / 92.07 / 0.86** |
-| Linear 128 | 0.9640 | 100.00 / 31.92 / 0.00 | 96.84 / 62.72 / 1.16 |
-| Square 128 | 0.9822 | 99.77 / 58.10 / 0.07 | 97.14 / 80.90 / 1.35 |
-| Linear 64 | 0.9288 | 99.03 / 20.22 / 0.11 | 96.04 / 44.88 / 1.05 |
-| Square 64 | 0.9652 | 99.32 / 29.15 / 0.11 | 96.69 / 67.48 / 1.31 |
+| TF-IDF + LR | 0.9974 | 99.61 / 50.73 / 0.11 | 97.93 / 97.03 / 1.16 |
+| Linear 384 | 0.9857 | 99.48 / 50.99 / 0.15 | 98.22 / 80.18 / 0.82 |
+| **Square 384** | **0.9944** | **99.80 / 66.05 / 0.07** | **98.06 / 93.39 / 1.05** |
+| Linear 128 | 0.9605 | 99.43 / 34.61 / 0.11 | 96.89 / 61.69 / 1.12 |
+| Square 128 | 0.9816 | 98.69 / 64.60 / 0.49 | 96.82 / 82.36 / 1.53 |
+| Linear 64 | 0.9298 | 99.46 / 12.09 / 0.04 | 96.02 / 43.06 / 1.01 |
+| Square 64 | 0.9637 | 98.87 / 40.29 / 0.26 | 96.02 / 65.26 / 1.53 |
 
-Full width is worth keeping: the 128/64 projections cost the square head 13.55/42.50 percentage points of email recall at the stricter target without speeding up MiniLM. TF-IDF remains the stronger plaintext comparator, although it also reads longer text and its test FPR exceeds 1% at the looser threshold. Keep the linear head as a simpler compiler control, not the main pilot candidate.
+Full width is worth keeping: the 128/64 projections cost the square head 1.45/25.76 percentage points of email recall at the stricter target despite higher test FPR, without speeding up MiniLM. TF-IDF had higher pooled email ROC-AUC, but reads longer text and had lower recall at the stricter calibrated threshold. Keep the linear head as a simpler compiler control, not the main pilot candidate.
 
 ### SpamAssassin
 
 | Model | ROC-AUC | 0.1% calibration target | 1% calibration target |
 | --- | ---: | ---: | ---: |
-| TF-IDF + LR | 0.9993 | 100.00 / 85.43 / 0.00 | 98.03 / 99.01 / 0.73 |
-| Linear 384 | 0.9894 | 99.26 / 44.70 / 0.12 | 95.83 / 83.77 / 1.34 |
-| Square 384 | 0.9976 | 100.00 / 69.87 / 0.00 | 97.59 / 94.04 / 0.86 |
-| Linear 128 | 0.9689 | 100.00 / 30.46 / 0.00 | 92.34 / 63.91 / 1.96 |
-| Square 128 | 0.9815 | 99.43 / 57.62 / 0.12 | 95.02 / 82.12 / 1.59 |
-| Linear 64 | 0.9453 | 100.00 / 26.82 / 0.00 | 94.55 / 51.66 / 1.10 |
-| Square 64 | 0.9730 | 98.90 / 29.80 / 0.12 | 94.52 / 68.54 / 1.47 |
+| TF-IDF + LR | 0.9972 | 98.97 / 63.37 / 0.24 | 95.51 / 98.35 / 1.71 |
+| Linear 384 | 0.9870 | 98.82 / 55.45 / 0.24 | 96.54 / 82.84 / 1.10 |
+| Square 384 | 0.9950 | 100.00 / 65.02 / 0.00 | 96.61 / 94.06 / 1.22 |
+| Linear 128 | 0.9571 | 99.09 / 35.97 / 0.12 | 93.49 / 66.34 / 1.71 |
+| Square 128 | 0.9838 | 98.03 / 65.68 / 0.49 | 94.53 / 85.48 / 1.83 |
+| Linear 64 | 0.9471 | 100.00 / 15.84 / 0.00 | 96.95 / 52.48 / 0.61 |
+| Square 64 | 0.9687 | 97.79 / 43.89 / 0.37 | 92.44 / 68.65 / 2.08 |
 
 ### Phishing dataset
 
 | Model | ROC-AUC | 0.1% calibration target | 1% calibration target |
 | --- | ---: | ---: | ---: |
-| TF-IDF + LR | 0.9983 | 99.89 / 71.84 / 0.05 | 98.17 / 97.27 / 1.18 |
-| Linear 384 | 0.9864 | 100.00 / 47.48 / 0.00 | 98.60 / 81.42 / 0.75 |
-| Square 384 | 0.9947 | 99.77 / 72.09 / 0.11 | 98.58 / 91.58 / 0.86 |
-| Linear 128 | 0.9648 | 100.00 / 32.29 / 0.00 | 98.05 / 62.43 / 0.81 |
-| Square 128 | 0.9830 | 99.86 / 58.22 / 0.05 | 97.70 / 80.59 / 1.24 |
-| Linear 64 | 0.9254 | 98.68 / 18.58 / 0.16 | 96.49 / 43.19 / 1.02 |
-| Square 64 | 0.9642 | 99.43 / 28.98 / 0.11 | 97.25 / 67.22 / 1.24 |
+| TF-IDF + LR | 0.9979 | 99.83 / 47.56 / 0.05 | 98.57 / 96.70 / 0.92 |
+| Linear 384 | 0.9865 | 99.67 / 49.88 / 0.11 | 98.67 / 79.52 / 0.70 |
+| Square 384 | 0.9945 | 99.75 / 66.31 / 0.11 | 98.43 / 93.23 / 0.97 |
+| Linear 128 | 0.9643 | 99.52 / 34.27 / 0.11 | 97.86 / 60.53 / 0.86 |
+| Square 128 | 0.9819 | 98.86 / 64.33 / 0.48 | 97.44 / 81.59 / 1.40 |
+| Linear 64 | 0.9276 | 99.26 / 11.15 / 0.05 | 95.73 / 40.71 / 1.18 |
+| Square 64 | 0.9642 | 99.17 / 39.39 / 0.22 | 97.01 / 64.41 / 1.29 |
 
 ### UCI SMS
 
 | Model | ROC-AUC | 0.1% calibration target | 1% calibration target |
 | --- | ---: | ---: | ---: |
-| TF-IDF + LR | 0.9893 | 100.00 / 50.78 / 0.00 | 91.74 / 86.72 / 1.11 |
-| Linear 384 | 0.9588 | 95.83 / 35.94 / 0.22 | 85.88 / 57.03 / 1.33 |
-| Square 384 | 0.9798 | 96.20 / 59.38 / 0.33 | 89.57 / 80.47 / 1.33 |
-| Linear 128 | 0.9136 | 100.00 / 3.12 / 0.00 | 77.27 / 39.84 / 1.66 |
-| Square 128 | 0.9604 | 96.15 / 19.53 / 0.11 | 83.67 / 64.06 / 1.77 |
-| Linear 64 | 0.8592 | 40.00 / 1.56 / 0.33 | 58.82 / 15.62 / 1.55 |
-| Square 64 | 0.9373 | 100.00 / 14.84 / 0.00 | 82.46 / 36.72 / 1.11 |
+| TF-IDF + LR | 0.9861 | 100.00 / 53.91 / 0.00 | 89.92 / 83.59 / 1.33 |
+| Linear 384 | 0.9639 | 94.74 / 14.06 / 0.11 | 82.42 / 58.59 / 1.77 |
+| Square 384 | 0.9854 | 97.73 / 33.59 / 0.11 | 91.67 / 77.34 / 1.00 |
+| Linear 128 | 0.9244 | 100.00 / 0.78 / 0.00 | 82.35 / 32.81 / 1.00 |
+| Square 128 | 0.9439 | 100.00 / 21.88 / 0.00 | 83.72 / 56.25 / 1.55 |
+| Linear 64 | 0.8636 | 100.00 / 2.34 / 0.00 | 57.69 / 11.72 / 1.22 |
+| Square 64 | 0.9378 | 95.00 / 14.84 / 0.11 | 89.29 / 39.06 / 0.66 |
 
 ### Numerical sensitivity
 
-Float32 and float32 + 1e-4 relative noise changed no TP or FP counts across any head, slice or target. The maximum absolute ROC-AUC change across all configurations at 1e-4 and 1e-3 was 0.000049 (linear 128 on SMS at 1e-3). At 1e-3, only these precision/recall/FPR changes occurred (percentage points; subslices reuse their pooled email threshold):
+Float32 alone changed no TP or FP counts across any head, slice or target. The maximum absolute ROC-AUC change across all configurations at 1e-4 and 1e-3 was 0.000121 (square 64 on SMS at 1e-3). These were all changes to threshold metrics (percentage points; subslices reuse their pooled email threshold):
 
-| Head | Slice | FPR target | Δ precision | Δ recall | Δ FPR |
-| --- | --- | ---: | ---: | ---: | ---: |
-| Square 384 | Pooled email | 1% | +0.001 | +0.066 | 0 |
-| Square 384 | Phishing | 1% | +0.001 | +0.083 | 0 |
-| Linear 128 | UCI SMS | 1% | −1.153 | 0 | +0.111 |
-| Linear 64 | Pooled email | 0.1% | +0.003 | +0.066 | 0 |
-| Linear 64 | Phishing | 0.1% | +0.006 | +0.083 | 0 |
+| Head | Slice | Noise | FPR target | Δ precision | Δ recall | Δ FPR |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Square 384 | Pooled email | 1e-4 and 1e-3 | 0.1% | −0.0002 | −0.066 | 0 |
+| Square 384 | Phishing | 1e-4 and 1e-3 | 0.1% | −0.0003 | −0.083 | 0 |
+| Square 128 | UCI SMS | 1e-3 | 0.1% | 0 | −0.781 | 0 |
+| Square 128 | UCI SMS | 1e-3 | 1% | +0.187 | +0.781 | 0 |
+| Linear 64 | Pooled email | 1e-3 | 1% | −0.006 | −0.066 | 0 |
+| Linear 64 | Phishing | 1e-3 | 1% | −0.008 | −0.083 | 0 |
 
 ### Belfort fit and client latency
 
@@ -105,7 +106,7 @@ Float32 and float32 + 1e-4 relative noise changed no TP or FP counts across any 
 
 All six runs loaded the trained float32 checkpoints with a fixed batch-1 input. None emitted a slot warning or static/local mismatch. Dimensions are well below the documented [32,768 values per ciphertext](https://eml.belfortlabs.com/docs/concepts/compilation-pipeline#what-compiles); actual CKKS parameters, circuit cost, and deployment feasibility remain unverified.
 
-Warm client-side MiniLM latency, including tokenization and pooling but excluding model load, encryption, and RPC: **27.3 ms p50 / 47.5 ms p95 on email** and **6.9 ms p50 / 16.0 ms p95 on SMS** (100 held-out samples each, batch 1, four threads on an Intel Xeon VM).
+Warm client-side MiniLM latency, including tokenization and pooling but excluding model load, encryption, and RPC: **23.7 ms p50 / 35.8 ms p95 on email** and **6.4 ms p50 / 9.7 ms p95 on SMS** (100 held-out samples each, batch 1, four threads on an Intel Xeon VM).
 
 ## Commercial comparison and test gaps
 
@@ -131,4 +132,4 @@ for checkpoint in .classifier-eval/*.pt; do
 done
 ```
 
-The first evaluation downloads the public corpora and MiniLM; subsequent runs reuse local downloads and embeddings. The ignored `.classifier-eval/` directory contains the results, checkpoints, and cache. No raw text or trained weights are included in this repo.
+The first evaluation downloads the public corpora and MiniLM; subsequent runs reuse local downloads and embeddings. The ignored `.classifier-eval/` directory contains the generated results, checkpoints, and cache. The checked-in results snapshot contains only aggregate metrics, thresholds, and input hashes. No raw text or trained weights are included in this repo.
