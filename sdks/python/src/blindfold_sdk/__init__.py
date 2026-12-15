@@ -10,6 +10,8 @@ from blindfold_contracts.models import (
     ModelList,
     ReportAccepted,
     ReportLabel,
+    ReportPage,
+    SignupResponse,
 )
 
 from .cipher import CipherBackend, MockV1Cipher
@@ -56,8 +58,10 @@ __all__ = [
     "OrthogonalProjector",
     "ReportAccepted",
     "ReportLabel",
+    "ReportPage",
     "ScoreResult",
     "SentenceTransformersEmbedder",
+    "SignupResponse",
     "StoredKeyMaterial",
     "hash_reporter_id",
     "l2_normalize",

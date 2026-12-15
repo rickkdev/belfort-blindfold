@@ -98,6 +98,7 @@ class TrainingPipeline:
         prior_label_counts: Mapping[str, Mapping[int, int]] | None = None,
         fixed_heldout_samples: Sequence[TrainingSample] | None = None,
         live_scorer: MockEmlScorer | None = None,
+        shadow_with_registry: bool = False,
         opted_in_shadow_tenants: set[str] | None = None,
         auto_promote: bool = True,
         now: datetime | None = None,
@@ -199,6 +200,7 @@ class TrainingPipeline:
 
         current_live = self.registry.get_live_manifest()
         current_live_for_gate = current_live
+        live_head = None
         if current_live is not None:
             live_head = self.registry.load_square_head(current_live.model_version)
             live_model = SquareMlpClassifier(
@@ -243,6 +245,11 @@ class TrainingPipeline:
         promoted = False
 
         if auto_promote and decision.promoted:
+            if shadow_with_registry and current_live is not None:
+                assert live_head is not None
+                live_scorer = MockEmlScorer(
+                    head=live_head, model_version=current_live.model_version
+                )
             if (
                 live_scorer is not None
                 and current_live is not None

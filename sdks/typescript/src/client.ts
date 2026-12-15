@@ -14,9 +14,12 @@ import {
   type ModelList,
   type ReportAccepted,
   type ReportLabel,
+  type ReportPage,
   type ReportRequest,
   type ScoreRequest,
   type ScoreResponse,
+  type SignupRequest,
+  type SignupResponse,
 } from "@belfort-blindfold/contracts";
 
 import { MockV1Cipher, type CipherBackend } from "./cipher.js";
@@ -70,6 +73,16 @@ export interface ReportOptions {
   reporterIdHash?: string;
   reporterSalt?: string;
   reportedAt?: Date;
+}
+
+export interface ListReportsOptions {
+  cursor?: string;
+  limit?: number;
+}
+
+export interface SignupOptions {
+  baseUrl?: string;
+  fetch?: typeof globalThis.fetch;
 }
 
 export interface BlindfoldClientOptions {
@@ -135,6 +148,13 @@ export class BlindfoldClient {
   }
 
   private async raiseForResponse(response: Response): Promise<void> {
+    await BlindfoldClient.checkResponse(response, this.modelVersion);
+  }
+
+  private static async checkResponse(
+    response: Response,
+    modelVersion = DEFAULT_MODEL_VERSION,
+  ): Promise<void> {
     if (response.ok) return;
     const retryAfterRaw = response.headers.get("retry-after");
     const retryAfter =
@@ -164,7 +184,7 @@ export class BlindfoldClient {
       const live =
         typeof details?.live_model_version === "string" ? details.live_model_version : undefined;
       throw new ModelVersionMismatchError(message, {
-        clientModelVersion: this.modelVersion,
+        clientModelVersion: modelVersion,
         liveModelVersion: live,
         statusCode: response.status,
         requestId,
@@ -181,6 +201,19 @@ export class BlindfoldClient {
       details,
       retryAfter,
     });
+  }
+
+  /** Create a tenant and receive its initial API key secret. */
+  static async signup(body: SignupRequest, options: SignupOptions = {}): Promise<SignupResponse> {
+    const baseUrl = (options.baseUrl ?? "http://localhost:8000").replace(/\/+$/, "");
+    const fetchImpl = options.fetch ?? globalThis.fetch;
+    const response = await fetchImpl(`${baseUrl}/v1/signup`, {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    await BlindfoldClient.checkResponse(response);
+    return (await response.json()) as SignupResponse;
   }
 
   async health(): Promise<Health> {
@@ -376,7 +409,13 @@ export class BlindfoldClient {
       throw new Error("message must be non-empty");
     }
     if (message.length > MAX_REPORT_MESSAGE_CHARS) {
-      throw new Error(`message exceeds ${MAX_REPORT_MESSAGE_CHARS} characters (${message.length})`);
+      let characters = message.length;
+      for (const character of message) {
+        characters -= character.length - 1;
+      }
+      if (characters > MAX_REPORT_MESSAGE_CHARS) {
+        throw new Error(`message exceeds ${MAX_REPORT_MESSAGE_CHARS} characters (${characters})`);
+      }
     }
     if (!VALID_LABELS.has(label)) {
       throw new Error(`Invalid label "${String(label)}"; expected spam, phishing, or not_spam`);
@@ -401,6 +440,20 @@ export class BlindfoldClient {
     });
     await this.raiseForResponse(resp);
     return (await resp.json()) as ReportAccepted;
+  }
+
+  /** Fetch one page of the authenticated tenant's reports, newest first. */
+  async listReports(options: ListReportsOptions = {}): Promise<ReportPage> {
+    const params = new URLSearchParams();
+    if (options.cursor !== undefined) params.set("cursor", options.cursor);
+    if (options.limit !== undefined) params.set("limit", String(options.limit));
+    const query = params.toString();
+    const response = await this.fetchImpl(`${this.baseUrl}/v1/reports${query ? `?${query}` : ""}`, {
+      method: "GET",
+      headers: this.authHeaders(),
+    });
+    await this.raiseForResponse(response);
+    return (await response.json()) as ReportPage;
   }
 
   private async resolveReporterHash(options: ReportOptions): Promise<string> {

@@ -22,9 +22,12 @@ from blindfold_contracts.models import (
     ModelList,
     ReportAccepted,
     ReportLabel,
+    ReportPage,
     ReportRequest,
     ScoreRequest,
     ScoreResponse,
+    SignupRequest,
+    SignupResponse,
 )
 
 from .cipher import CipherBackend, MockV1Cipher
@@ -131,6 +134,12 @@ class BlindfoldClient:
         }
 
     def _raise_for_response(self, response: httpx.Response) -> None:
+        self._check_response(response, self.model_version)
+
+    @staticmethod
+    def _check_response(
+        response: httpx.Response, model_version: str = model_spec.DEFAULT_MODEL_VERSION
+    ) -> None:
         if 200 <= response.status_code < 300:
             return
         retry_after_raw = response.headers.get("retry-after")
@@ -155,7 +164,7 @@ class BlindfoldClient:
             live = details.get("live_model_version") if isinstance(details, dict) else None
             raise ModelVersionMismatchError(
                 message,
-                client_model_version=self.model_version,
+                client_model_version=model_version,
                 live_model_version=live if isinstance(live, str) else None,
                 status_code=response.status_code,
                 request_id=request_id,
@@ -171,6 +180,26 @@ class BlindfoldClient:
             details=details,
             retry_after=retry_after,
         )
+
+    @staticmethod
+    def signup(
+        email: str,
+        app_name: str,
+        *,
+        base_url: str = "http://localhost:8000",
+        timeout: float = 30.0,
+        http_client: httpx.Client | None = None,
+    ) -> SignupResponse:
+        """Create a tenant and receive its initial API key secret."""
+        body = SignupRequest(email=email, app_name=app_name)
+        url = f"{base_url.rstrip('/')}/v1/signup"
+        payload = body.model_dump(mode="json")
+        if http_client is None:
+            response = httpx.post(url, json=payload, timeout=timeout)
+        else:
+            response = http_client.post(url, json=payload)
+        BlindfoldClient._check_response(response)
+        return SignupResponse.model_validate(response.json())
 
     def health(self) -> Health:
         """Fetch service health (`GET /v1/health`)."""
@@ -384,6 +413,19 @@ class BlindfoldClient:
         )
         self._raise_for_response(resp)
         return ReportAccepted.model_validate(resp.json())
+
+    def list_reports(self, *, cursor: str | None = None, limit: int | None = None) -> ReportPage:
+        """Fetch one page of the authenticated tenant's reports, newest first."""
+        params: dict[str, str | int] = {}
+        if cursor is not None:
+            params["cursor"] = cursor
+        if limit is not None:
+            params["limit"] = limit
+        resp = self._http.get(
+            f"{self._base_url}/v1/reports", params=params, headers=self._headers()
+        )
+        self._raise_for_response(resp)
+        return ReportPage.model_validate(resp.json())
 
     def _resolve_reporter_hash(
         self,

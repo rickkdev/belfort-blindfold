@@ -146,6 +146,7 @@ def main(argv: list[str] | None = None) -> int:
         public_sources=public_sources,
         tenant_reports=reports,
         tenant_pool_config=pool_cfg,
+        shadow_with_registry=True,
         auto_promote=not args.no_promote,
     )
     print(
@@ -156,6 +157,9 @@ def main(argv: list[str] | None = None) -> int:
                 "compile_status": result.manifest.compile_result.status.value,
                 "decision": result.decision.model_dump(mode="json"),
                 "metrics": result.manifest.metrics.overall.model_dump(mode="json"),
+                "shadow_report": (
+                    result.shadow_report.model_dump(mode="json") if result.shadow_report else None
+                ),
             },
             indent=2,
         )

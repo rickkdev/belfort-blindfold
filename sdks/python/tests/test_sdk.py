@@ -10,6 +10,7 @@ from typing import Any
 
 import httpx
 import pytest
+from blindfold_api.app import create_app as create_api
 from blindfold_contracts import model_spec
 from blindfold_contracts.errors import ErrorCode
 from blindfold_mock_eml.app import create_app
@@ -82,6 +83,30 @@ def test_score_round_trip_against_mock_eml() -> None:
     assert res2.key_set_id == res1.key_set_id
     assert res2.threshold == 0.99
     assert res2.flagged is (expected_prob >= 0.99)
+
+
+def test_signup_and_list_reports_through_api() -> None:
+    base_url = "http://api.test"
+    with TestClient(create_api(), base_url=base_url) as http:
+        signup = BlindfoldClient.signup(
+            "example@example.test", "SDK QA", base_url=base_url, http_client=http
+        )
+        with pytest.raises(ApiError) as duplicate:
+            BlindfoldClient.signup(
+                "example@example.test", "SDK QA", base_url=base_url, http_client=http
+            )
+        assert duplicate.value.code is ErrorCode.CONFLICT
+
+        client = BlindfoldClient(signup.api_key.secret, base_url=base_url, http_client=http)
+        assert client.list_reports().reports == []
+        first = client.report("synthetic first", "spam", consent=True)
+        second = client.report("synthetic second", "not_spam", consent=True)
+        page = client.list_reports(limit=1)
+        assert [report.report_id for report in page.reports] == [second.report_id]
+        assert page.next_cursor is not None
+        older = client.list_reports(cursor=page.next_cursor, limit=1)
+        assert [report.report_id for report in older.reports] == [first.report_id]
+        assert older.next_cursor is None
 
 
 def test_score_recovers_after_scorer_evicts_key_set() -> None:

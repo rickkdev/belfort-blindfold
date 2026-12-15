@@ -200,6 +200,51 @@ function jsonResponse(status: number, body: unknown, headers?: Record<string, st
 }
 
 describe("BlindfoldClient", () => {
+  it("signs up without auth and lists reports with auth and pagination", async () => {
+    const secret = `bfk_test_${"a".repeat(32)}`;
+    const body = { email: "example@example.test", app_name: "SDK QA" };
+    const cursor = "opaque+cursor /";
+    const page = { reports: [], next_cursor: cursor };
+    const fetchImpl: typeof globalThis.fetch = async (input, init) => {
+      const url = new URL(String(input));
+      const headers = new Headers(init?.headers);
+      if (url.pathname === "/v1/signup") {
+        expect(init?.method).toBe("POST");
+        expect(headers.get("authorization")).toBeNull();
+        expect(JSON.parse(String(init?.body))).toEqual(body);
+        return jsonResponse(201, { api_key: { secret } });
+      }
+      expect(url.pathname).toBe("/v1/reports");
+      expect(init?.method).toBe("GET");
+      expect(headers.get("authorization")).toBe(`Bearer ${secret}`);
+      expect(url.searchParams.get("cursor")).toBe(cursor);
+      expect(url.searchParams.get("limit")).toBe("1");
+      return jsonResponse(200, page);
+    };
+    const baseUrl = "http://mock.test/";
+    const signup = await BlindfoldClient.signup(body, { baseUrl, fetch: fetchImpl });
+    const client = new BlindfoldClient({
+      apiKey: signup.api_key.secret,
+      baseUrl,
+      fetch: fetchImpl,
+    });
+    await expect(client.listReports({ cursor, limit: 1 })).resolves.toEqual(page);
+  });
+
+  it("matches the report character limit for non-BMP Unicode", async () => {
+    const mock = createMockFetch();
+    const client = new BlindfoldClient({
+      apiKey: `bfk_test_${"a".repeat(32)}`,
+      fetch: mock.fetchImpl,
+    });
+    const message = "😀".repeat(65_536);
+    await client.report(message, "spam", { consent: true });
+    await expect(client.report(message + "😀", "spam", { consent: true })).rejects.toThrow(
+      "message exceeds 65536 characters (65537)",
+    );
+    expect(mock.reports.map((report) => report.message)).toEqual([message]);
+  });
+
   it("encrypts, scores, decrypts, applies sigmoid & threshold, and caches key set", async () => {
     const mock = createMockFetch();
     const client = new BlindfoldClient({

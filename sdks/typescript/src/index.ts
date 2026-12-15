@@ -15,6 +15,9 @@ export {
   type ModelList,
   type ReportAccepted,
   type ReportLabel,
+  type ReportPage,
+  type SignupRequest,
+  type SignupResponse,
 } from "@belfort-blindfold/contracts";
 
 export { MockV1Cipher, type CipherBackend } from "./cipher.js";
@@ -23,9 +26,11 @@ export {
   hashReporterId,
   sigmoid,
   type BlindfoldClientOptions,
+  type ListReportsOptions,
   type ReportOptions,
   type ScoreOptions,
   type ScoreResult,
+  type SignupOptions,
 } from "./client.js";
 export {
   CallableEmbedder,
