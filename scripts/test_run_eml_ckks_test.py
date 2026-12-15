@@ -19,6 +19,28 @@ else:
 
 @unittest.skipIf(runner is None, "Belfort eML SDKs are not installed")
 class EncryptedBenchmarkTest(unittest.TestCase):
+    def test_cli_rejects_missing_paid_deploy_confirmation(self):
+        stderr = io.StringIO()
+        with (
+            patch("sys.argv", ["run_eml_ckks_test.py"]),
+            patch.object(runner, "prepare_batch") as prepare,
+            redirect_stderr(stderr),
+            self.assertRaises(SystemExit) as error,
+        ):
+            runner.main()
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn("--confirm-paid-deploy", stderr.getvalue())
+        self.assertIn("CONTRIBUTING.md", stderr.getvalue())
+        prepare.assert_not_called()
+
+    def test_run_encrypted_rejects_missing_paid_deploy_confirmation(self):
+        with (
+            patch.object(runner.belfort_ml, "Provider") as provider,
+            self.assertRaisesRegex(runner.BenchmarkError, "CONTRIBUTING.md"),
+        ):
+            runner.run_encrypted("test", MagicMock(), Path("."), [], Path("results.json"))
+        provider.assert_not_called()
+
     def test_selects_only_balanced_held_out_spamassassin_rows(self):
         labels = np.tile([0, 1], 60)
         sources = np.array(["sms"] * 10 + ["spamassassin"] * 110)
@@ -136,15 +158,21 @@ class EncryptedBenchmarkTest(unittest.TestCase):
             output = Path(directory) / "results.json"
             if failure == "stop timeout":
                 with self.assertRaisesRegex(runner.BenchmarkError, "did not report stopped"):
-                    runner.run_encrypted("test", batch, Path("."), [], output)
+                    runner.run_encrypted(
+                        "test", batch, Path("."), [], output, confirm_paid_deploy=True
+                    )
                 self.assertEqual(
                     json.loads(output.read_text())["teardown"]["status"], "stop_requested"
                 )
             elif failure:
                 with self.assertRaisesRegex(RuntimeError, failure):
-                    runner.run_encrypted("test", batch, Path("."), [], output)
+                    runner.run_encrypted(
+                        "test", batch, Path("."), [], output, confirm_paid_deploy=True
+                    )
             else:
-                report = runner.run_encrypted("test", batch, Path("."), [], output)
+                report = runner.run_encrypted(
+                    "test", batch, Path("."), [], output, confirm_paid_deploy=True
+                )
                 self.assertEqual(report["evaluation_key_bytes"], 4096)
                 final = json.loads(output.read_text())["teardown"]
                 self.assertEqual(final["status"], "stopped")

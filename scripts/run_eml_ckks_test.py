@@ -40,6 +40,9 @@ PER_CLASS = 20
 ACTIVE = {"starting", "ready"}
 STARTUP_TIMEOUT = 1200
 STOP_TIMEOUT = 300
+PAID_DEPLOY_APPROVAL = (
+    "Paid deployment requires approval (see CONTRIBUTING.md) and --confirm-paid-deploy."
+)
 
 
 class BenchmarkError(RuntimeError):
@@ -303,8 +306,16 @@ def stop_and_verify(
 
 
 def run_encrypted(
-    api_key: str, batch: TestBatch, work: Path, plaintext: list[Prediction], output: Path
+    api_key: str,
+    batch: TestBatch,
+    work: Path,
+    plaintext: list[Prediction],
+    output: Path,
+    *,
+    confirm_paid_deploy: bool = False,
 ) -> dict[str, object]:
+    if not confirm_paid_deploy:
+        raise BenchmarkError(PAID_DEPLOY_APPROVAL)
     with (
         belfort_ml.Provider(api_key=api_key) as provider,
         belfort_ml.Provider(api_key=api_key, max_retries=0) as single_attempt,
@@ -492,8 +503,11 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=Path("/tmp/eml_ckks_results.json"))
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--batch-size", type=int, default=32)
+    parser.add_argument("--confirm-paid-deploy", action="store_true", help=PAID_DEPLOY_APPROVAL)
     args = parser.parse_args()
 
+    if not args.confirm_paid_deploy:
+        parser.error(PAID_DEPLOY_APPROVAL)
     api_key = os.environ.pop("BELFORT_API_KEY", None)
     if not api_key:
         parser.error("BELFORT_API_KEY is required.")
@@ -507,7 +521,14 @@ def main() -> int:
         with threadpool_limits(limits=args.threads):
             batch = prepare_batch(args.work, args.batch_size)
             plaintext = plaintext_predictions(batch)
-        report = run_encrypted(api_key, batch, args.work, plaintext, args.output)
+        report = run_encrypted(
+            api_key,
+            batch,
+            args.work,
+            plaintext,
+            args.output,
+            confirm_paid_deploy=args.confirm_paid_deploy,
+        )
     except Exception as exc:
         print(f"Benchmark failed: {type(exc).__name__}", file=sys.stderr)
         return 1
