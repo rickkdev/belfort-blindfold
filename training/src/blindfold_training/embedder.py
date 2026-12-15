@@ -68,7 +68,7 @@ class MiniLmEmbedder:
 
     def _load(self) -> object:
         if self._model is None:
-            from sentence_transformers import SentenceTransformer
+            from sentence_transformers import SentenceTransformer  # type: ignore[import-not-found]
 
             model = SentenceTransformer(
                 model_spec.EMBEDDER_NAME,

@@ -57,7 +57,7 @@ files = [
 ]
 
 [[tool.mypy.overrides]]
-module = ["openapi_spec_validator.*", "torch.*", "sentence_transformers.*", "belfort_ml.*"]
+module = ["openapi_spec_validator.*", "torch.*", "belfort_ml.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
