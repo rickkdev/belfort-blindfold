@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .models import Float32Matrix, Float64Array, Int64Array, ScorerModel
 from .types import (
     EvaluationReport,
+    HeadKind,
     ModelManifest,
     PromotionDecision,
     SliceMetrics,
@@ -187,6 +188,19 @@ def check_promotion_gate(
 
     if not candidate.head_kind.is_shippable:
         reasons.append(f"Head kind '{candidate.head_kind.value}' is not shippable to eML.")
+    elif candidate.head_kind is not HeadKind.SQUARE_MLP:
+        reasons.append(
+            f"Head kind '{candidate.head_kind.value}' cannot be promoted to live "
+            f"(scorer contract requires '{HeadKind.SQUARE_MLP.value}')."
+        )
+    elif (
+        candidate.input_dim != model_spec.EMBEDDING_DIM
+        or candidate.hidden_dim != model_spec.HEAD_HIDDEN_DIM
+    ):
+        reasons.append(
+            f"Head shape {candidate.input_dim}->{candidate.hidden_dim}->1 does not match "
+            f"live scorer contract {model_spec.EMBEDDING_DIM}->{model_spec.HEAD_HIDDEN_DIM}->1."
+        )
 
     if not candidate.compile_result.passed:
         reasons.append(

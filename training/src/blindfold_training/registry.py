@@ -9,12 +9,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from blindfold_contracts import model_spec
 from blindfold_contracts.models import ModelStatus
 from blindfold_mock_eml.head import SquareHead
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from .models import NonShippableModelError, ScorerModel
-from .types import ModelManifest, PromotionDecision, ShadowReport
+from .types import HeadKind, ModelManifest, PromotionDecision, ShadowReport
 
 _VERSION_RE = re.compile(r"^([a-z0-9]+(?:-[a-z0-9]+)*)@([0-9]+)\.([0-9]+)\.([0-9]+)$")
 
@@ -177,6 +178,16 @@ class ModelRegistry:
         candidate = self.get_manifest(model_version)
         if not candidate.compile_result.passed:
             raise ValueError(f"Cannot promote {model_version}: compile check did not pass.")
+        if (
+            candidate.head_kind is not HeadKind.SQUARE_MLP
+            or candidate.input_dim != model_spec.EMBEDDING_DIM
+            or candidate.hidden_dim != model_spec.HEAD_HIDDEN_DIM
+        ):
+            raise ValueError(
+                f"Cannot promote {model_version}: live scorer only supports "
+                f"{HeadKind.SQUARE_MLP.value} "
+                f"{model_spec.EMBEDDING_DIM}->{model_spec.HEAD_HIDDEN_DIM}->1."
+            )
 
         prev_live = state.live_model_version
         if prev_live is not None and prev_live != model_version:
