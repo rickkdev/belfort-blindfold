@@ -198,7 +198,28 @@ class TrainingPipeline:
         )
 
         current_live = self.registry.get_live_manifest()
-        decision = check_promotion_gate(manifest, current_live, config=self.config.promotion_gate)
+        current_live_for_gate = current_live
+        if current_live is not None:
+            live_head = self.registry.load_square_head(current_live.model_version)
+            live_model = SquareMlpClassifier(
+                w1=np.asarray(live_head.w1, dtype=np.float64),
+                b1=np.asarray(live_head.b1, dtype=np.float64),
+                w2=np.asarray(live_head.w2, dtype=np.float64),
+                b2=float(live_head.b2),
+            )
+            live_eval = evaluate_model(
+                live_model,
+                embeddings,
+                all_samples,
+                cal_idx,
+                test_idx,
+                target_fpr_cap=current_live.target_fpr_cap,
+                fixed_threshold=current_live.threshold,
+            )
+            current_live_for_gate = current_live.model_copy(update={"metrics": live_eval})
+        decision = check_promotion_gate(
+            manifest, current_live_for_gate, config=self.config.promotion_gate
+        )
 
         if not self.config.head_kind.is_shippable:
             self.registry.append_log(
