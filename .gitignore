@@ -4,6 +4,7 @@ __pycache__/
 
 node_modules/
 dist/
+web/landing/.astro/
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/

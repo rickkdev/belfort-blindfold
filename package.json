@@ -3,10 +3,16 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "packages/contracts-ts"
+    "packages/contracts-ts",
+    "web/landing"
   ],
   "engines": {
     "node": ">=20"
+  },
+  "overrides": {
+    "astro": {
+      "unifont": "0.7.4"
+    }
   },
   "scripts": {
     "lint": "eslint .",
@@ -14,14 +20,16 @@
     "format:check": "prettier --check .",
     "typecheck": "npm run typecheck --workspaces",
     "test": "npm test --workspaces",
-    "generate": "npm run generate --workspaces"
+    "generate": "npm run generate --workspaces --if-present"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
     "@types/node": "^20.19.43",
     "eslint": "^9.39.5",
+    "eslint-plugin-astro": "^1.3.1",
     "openapi-typescript": "^7.13.0",
     "prettier": "^3.10.3",
+    "prettier-plugin-astro": "^0.14.1",
     "typescript": "5.7",
     "typescript-eslint": "^8.76.0",
     "vitest": "^2.1.9",
