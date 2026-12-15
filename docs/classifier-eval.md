@@ -1,6 +1,6 @@
 # Blindfold classifier evaluation
 
-CPU-only offline inference benchmark. No Belfort deployment, credits, or encrypted inference. The public downloaders fetch corpora and model files; they do not send messages to a service, follow URLs in messages, or feed a live mail system.
+The offline inference benchmark ran on CPU without a Belfort deployment or credits. A separate [verified CKKS evaluation](#verified-real-belfort-eml-ckks-encrypted-evaluation) ran on Belfort eML. The public downloaders fetch corpora and model files; they do not send messages to a service, follow URLs in messages, or feed a live mail system.
 
 **Recommendation:** advance the full 384-dimensional square MLP as a private **second-opinion / shadow-mode** candidate, not a standalone inbox filter to sell to Superhuman. It led the encrypted-ready heads and passed Belfort's local MLIR frontend. On pooled held-out email, it recovered **66.05%** of positives at **0.075%** observed FPR and **93.39%** at **1.047%** FPR, exceeding the looser calibration target on test. At the stricter threshold it still missed 514 of 1,514 positives; its two false positives among 2,675 negatives give a one-sided 95% binomial upper FPR bound of 0.235% even assuming independent messages. That does not establish a ≤0.1% population FPR.
 
@@ -104,9 +104,36 @@ Float32 alone changed no TP or FP counts across any head, slice or target. The m
 | Linear 64 | Supported (1 op); local MLIR accepted |
 | Square 64 | Supported (3 ops); local MLIR accepted |
 
-All six runs loaded the trained float32 checkpoints with a fixed batch-1 input. None emitted a slot warning or static/local mismatch. Dimensions are well below the documented [32,768 values per ciphertext](https://eml.belfortlabs.com/docs/concepts/compilation-pipeline#what-compiles); actual CKKS parameters, circuit cost, and deployment feasibility remain unverified.
+All six runs loaded the trained float32 checkpoints with a fixed batch-1 input. None emitted a slot warning or static/local mismatch. Dimensions are well below the documented [32,768 values per ciphertext](https://eml.belfortlabs.com/docs/concepts/compilation-pipeline#what-compiles). These local checks did not measure CKKS parameters or circuit cost; the full-width square MLP was deployed separately below.
 
 Warm client-side MiniLM latency, including tokenization and pooling but excluding model load, encryption, and RPC: **23.7 ms p50 / 35.8 ms p95 on email** and **6.4 ms p50 / 9.7 ms p95 on SMS** (100 held-out samples each, batch 1, four threads on an Intel Xeon VM).
+
+## Verified Real Belfort eML CKKS Encrypted Evaluation
+
+Deployment `d_1f7596dc` ran model `m_e924a6da` on an `rtx-pro-6000`. The model was the trained `SquareMLP` (`Linear(384, 32) → x² → Linear(32, 1)`) on `all-MiniLM-L6-v2` embeddings. Model `m_2ddf7929` was an earlier registration used to verify native client compilation, not the model ID on this deployment.
+
+The [benchmark runner](../scripts/run_eml_ckks_test.py) scored 40 held-out SpamAssassin emails (20 spam, 20 ham), one embedding per request. It encrypted and decrypted locally, ran CKKS inference on Belfort's GPU, and applied the same calibration threshold to both sets of logits.
+
+| Batch metric | Plaintext | CKKS |
+| --- | ---: | ---: |
+| Accuracy | 95% | 95% |
+| Spam recall | 90% | 90% |
+| False-positive rate | 0% | 0% |
+
+There were **0/40 prediction flips**. The absolute logit difference was **7.65e-6 max**, **1.86e-6 mean**, and **9.47e-7 median**, with **2.90e-6 RMSE**. The balanced batch checks parity; zero observed false positives on 20 ham emails does not establish a population FPR.
+
+| Per-email latency (ms) | p50 | p95 |
+| --- | ---: | ---: |
+| SDK inference | 40.0 | 42.4 |
+| Local encryption | 4.18 | 13.85 |
+| Local decryption | 15.86 | 39.35 |
+| Client wall-clock | 192.51 | 324.76 |
+
+Client wall-clock covers scoring an already computed embedding, not embedding or deployment startup. The evaluation key was **16,647,964 bytes** (~15.88 MiB). Each request ciphertext body was **393,377 bytes** (~384 KiB), and each response ciphertext body was **262,224 bytes** (~256 KiB).
+
+The runner called `deploy.stop()` in `finally` immediately after scoring, saved the measurements before polling, and successfully called `client.release()`. The deployment remained `stopping` at the 300-second poll timeout; a later read-only provider check confirmed **`stopped`**, **0 active deployments**, **0 reserved credits**, and **1 credit charged** to `d_1f7596dc`.
+
+The `belfort-ml-client` native build requires a C++20 toolchain with standard-library `<format>` support; GCC 14.4.0 worked for this run.
 
 ## Commercial comparison and test gaps
 
@@ -115,9 +142,9 @@ Warm client-side MiniLM latency, including tokenization and pooling but excludin
 - **Cold start and transfer:** random stratification in archival public corpora is not a test on new customers, new senders, or modern time-separated campaigns. Quoted replies, near-duplicate campaigns, and labeling artifacts can still inflate scores. Mixed spam/phishing labels are not the same as enterprise incident ground truth.
 - **Signals missing:** no explicit URL or link-target inspection, sender/domain reputation, attachment scanning, or parsed headers (e.g., SPF/DKIM/DMARC). Visible URL text can still appear in the embedder input. MiniLM truncates long mail at 256 tokens, which can miss content later in threads.
 - **Adversarial robustness:** no tests against intentionally evasive, multilingual, image-only, or attachment-based mail. Local compiler and output-noise results do not establish encrypted reliability, GPU latency, or client key costs.
-- **Before selling inbox blocking:** run a consented, recent shadow evaluation with a fixed threshold, enough legitimate mail to bound rare false positives, and customer/domain/time-separated cohorts. Compare with the existing filter at the same FPR and review missed phishing and high-impact false positives. Establish the right to use training data commercially, and verify real encrypted parity, cost, and total latency only after explicit approval for a deployment.
+- **Before selling inbox blocking:** run a consented, recent shadow evaluation with a fixed threshold, enough legitimate mail to bound rare false positives, and customer/domain/time-separated cohorts. Compare with the existing filter at the same FPR and review missed phishing and high-impact false positives. Establish the right to use training data commercially, and verify encrypted parity, cost, and total latency at pilot scale only after explicit approval for a deployment.
 
-## Reproduce
+## Reproduce the offline evaluation
 
 Requires Python 3.12 and uv. Run from the Blindfold root. Install the local checker from its sibling checkout (tested at `750582b72609262d6d4a398753835ef67bcb0c7b` with Belfort SDK 0.3.0); do not log in to Belfort or call provider APIs.
 
