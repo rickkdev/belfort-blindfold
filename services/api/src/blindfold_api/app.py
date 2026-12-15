@@ -31,9 +31,10 @@ from blindfold_contracts.models import (
     SignupResponse,
     Usage,
 )
-from fastapi import Body, Depends, FastAPI, Query, Request, Response
+from fastapi import Body, Depends, FastAPI, Query, Request, Response, Security
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .config import ApiSettings
@@ -174,11 +175,16 @@ def _enforce_rate_limit(
     return decision
 
 
-def _require_auth(request: Request) -> AuthContext:
-    auth = request.headers.get("authorization", "")
-    if not auth.lower().startswith("bearer "):
+_BEARER_SCHEME = HTTPBearer(scheme_name="ApiKeyAuth", auto_error=False)
+
+
+def _require_auth(
+    request: Request,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Security(_BEARER_SCHEME)] = None,
+) -> AuthContext:
+    if credentials is None or credentials.scheme.lower() != "bearer":
         raise ApiError(ErrorCode.UNAUTHORIZED, "Missing bearer API key")
-    secret = auth[7:].strip()
+    secret = credentials.credentials.strip()
     if not secret:
         raise ApiError(ErrorCode.UNAUTHORIZED, "Missing bearer API key")
     db: ApiStore = request.app.state.store

@@ -64,6 +64,8 @@ def test_auth_missing_and_invalid_keys() -> None:
     assert _error_code(client.get("/v1/keys", headers={"Authorization": "Bearer nope"})) == (
         "unauthorized"
     )
+    schema = client.get("/openapi.json").json()
+    assert "ApiKeyAuth" in schema["components"]["securitySchemes"]
 
 
 def test_key_lifecycle_create_rotate_grace_period_and_revoke() -> None:
