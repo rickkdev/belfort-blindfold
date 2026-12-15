@@ -17,6 +17,7 @@ it("exports the landing page with working asset URLs under a Pages project path"
     });
 
     const html = readFileSync(join(outDir, "index.html"), "utf8");
+    expect(html).not.toContain('action="/api/mock-score"');
     const assets = [...html.matchAll(/(?:href|src)="([^"]*\/_astro\/[^"]+)"/g)].map(
       ([, url]) => url,
     );

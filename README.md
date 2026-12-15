@@ -18,6 +18,14 @@ The client embeds a message locally, encrypts the embedding, and sends only ciph
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how to work against the contracts.
 
+## Hosted mock-v1 research preview
+
+[Try the message scorer](https://belfort-blindfold.vercel.app/#score-tester) or call
+`POST /api/mock-score` with synthetic email or SMS text. The research preview sends
+plaintext to a server-side logistic regression classifier; it does **not** use CKKS
+encryption and is separate from the encrypted `/v1/score` contract. Do not submit real
+private messages. See the [preview API and training instructions](web/landing/README.md#mock-v1-research-preview).
+
 ## How the model improves
 
 **Why pool weekly retrains?** One app may see only a handful of reports. The planned weekly retrains can combine reports from every app that opts in to pooled training with public corpora, giving the model a chance to learn from campaigns that any single app sees rarely. A self-hosted on-device scorer also ships its classifier weights to users, including spammers who could inspect its decision boundary directly. Server-side self-hosting can keep weights private but does not gain the shared report pool.
