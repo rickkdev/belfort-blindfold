@@ -394,7 +394,10 @@ def create_app(
                 f"Key set was registered for {key_set.model_version}",
                 {"live_model_version": key_set.model_version},
             )
-        if key_set.status != KeySetStatus.READY or now >= key_set.expires_at:
+        if (
+            key_set.status in {KeySetStatus.FAILED, KeySetStatus.RELEASED}
+            or now >= key_set.expires_at
+        ):
             raise ApiError(ErrorCode.KEY_SET_NOT_READY, "Key set is not ready or expired")
 
         if not db.check_and_increment_usage(auth.tenant_id, auth.tier, "score", now):

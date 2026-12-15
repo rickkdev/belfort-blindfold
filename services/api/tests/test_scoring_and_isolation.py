@@ -267,3 +267,68 @@ def test_unreachable_remote_scorer_returns_503_and_degraded_health() -> None:
     assert res.status_code == 503
     assert _error_code(res) == "scorer_unavailable"
     assert "retry-after" in res.headers
+
+
+def test_awaiting_keys_eml_key_set_forwards_to_scorer() -> None:
+    """eML key sets start in awaiting_keys; /v1/score must still forward once keys are uploaded."""
+    head = SquareHead.seeded(3)
+    mock = MockEmlScorer(head=head)
+    seed = mc.generate_seed()
+    ks_id = "ks_" + "b" * 32
+    mock.register_key_set(ks_id, mc.evaluation_key_b64(seed))
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/key-sets":
+            return httpx.Response(
+                201,
+                json={
+                    "key_set_id": ks_id,
+                    "model_version": DEFAULT_MODEL_VERSION,
+                    "status": "awaiting_keys",
+                    "created_at": "2026-12-15T10:00:00Z",
+                    "expires_at": "2026-12-16T10:00:00Z",
+                    "eml_client_token": "tok_eml_upload",
+                },
+            )
+        if request.url.path == "/v1/score":
+            out = mock.infer(ks_id, mc.from_b64(mc.to_b64(mc.encrypt(seed, _embedding(0)))))
+            return httpx.Response(
+                200,
+                json={
+                    "request_id": "req_eml_1",
+                    "model_version": DEFAULT_MODEL_VERSION,
+                    "key_set_id": ks_id,
+                    "ciphertext_encoding": "belfort-eml",
+                    "ciphertext": mc.to_b64(out),
+                    "latency_ms": 5,
+                },
+            )
+        return httpx.Response(200, json={"status": "ok"})
+
+    remote = HttpScorerClient(
+        base_url="http://eml.local",
+        transport=httpx.MockTransport(handler),
+    )
+    now = datetime(2026, 12, 15, 11, 0, 0, tzinfo=UTC)
+    client = TestClient(create_app(settings=ApiSettings(), scorer=remote, clock=lambda: now))
+    _, headers = _signup_headers(client, "eml@example.com")
+
+    ks_res = client.post(
+        "/v1/key-sets",
+        headers=headers,
+        json={"model_version": DEFAULT_MODEL_VERSION},
+    )
+    assert ks_res.status_code == 201
+    assert KeySet.model_validate(ks_res.json()).status == "awaiting_keys"
+
+    score_res = client.post(
+        "/v1/score",
+        headers=headers,
+        json={
+            "model_version": DEFAULT_MODEL_VERSION,
+            "key_set_id": ks_id,
+            "ciphertext_encoding": "belfort-eml",
+            "ciphertext": mc.to_b64(mc.encrypt(seed, _embedding(0))),
+        },
+    )
+    assert score_res.status_code == 200, score_res.text
