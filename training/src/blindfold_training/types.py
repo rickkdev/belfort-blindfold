@@ -74,7 +74,7 @@ class TenantReportRecord(_StrictModel):
     tenant_id: str
     message: str = Field(min_length=1)
     label: ReportLabel
-    consent: bool = True
+    consent: bool = False
     reported_at: AwareDatetime
     received_at: AwareDatetime
     client_model_version: ModelVersion

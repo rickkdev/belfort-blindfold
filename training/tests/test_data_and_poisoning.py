@@ -92,6 +92,16 @@ def test_tenant_opt_in_default_off_and_consent_gating() -> None:
     assert prov.source_id == "tenant_reports"
     assert "opt-in" in prov.license.lower()
 
+    # Omitted `consent` field must fail closed (default False).
+    raw_without_consent = _report(4, tenant_id=t1, message="Omitted consent").model_dump(
+        exclude={"consent"}
+    )
+    parsed = TenantReportRecord.model_validate(raw_without_consent)
+    assert parsed.consent is False
+    omitted_samples, omitted_counts, _ = ingest_tenant_reports([parsed], cfg)
+    assert omitted_samples == []
+    assert omitted_counts.consent_missing == 1
+
 
 def test_public_dataset_loaders_and_provenance(tmp_path: Path) -> None:
     # 1. UCI SMS zip
