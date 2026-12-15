@@ -64,9 +64,7 @@ def test_embedder_contract_and_disk_cache(tmp_path: Path) -> None:
     class _OtherEmbedder(DeterministicHashEmbedder):
         pass
 
-    other_cached = CachedEmbedder(
-        _OtherEmbedder(embedder_version=stub.embedder_version), cache_dir
-    )
+    other_cached = CachedEmbedder(_OtherEmbedder(embedder_version=stub.embedder_version), cache_dir)
     other_cached.encode(texts)
     assert len(list(cache_dir.glob("embeddings-*.npy"))) == 2
 

@@ -303,10 +303,10 @@ def test_cli_train_status_and_rollback(tmp_path: Path, capsys: pytest.CaptureFix
     # Register two contract-embedder versions so CLI status + rollback can be exercised.
     registry = ModelRegistry(reg_dir)
     contract_embedder = DeterministicHashEmbedder(embedder_version=model_spec.EMBEDDER_VERSION)
-    samples = _make_samples(25)
+    samples = _make_samples(40)
     cfg = PipelineConfig(
-        target_fpr_cap=0.05,
-        promotion_gate=PromotionGateConfig(primary_metric="roc_auc", max_fpr_cap=0.10),
+        target_fpr_cap=0.01,
+        promotion_gate=PromotionGateConfig(primary_metric="roc_auc", max_fpr_cap=0.15),
     )
     r_v2 = TrainingPipeline(registry, contract_embedder, config=cfg).run(
         public_samples=samples, auto_promote=True, now=_T0

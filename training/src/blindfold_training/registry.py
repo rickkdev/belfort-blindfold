@@ -186,12 +186,12 @@ class ModelRegistry:
         if (
             candidate.head_kind is not HeadKind.SQUARE_MLP
             or candidate.input_dim != model_spec.EMBEDDING_DIM
-            or candidate.hidden_dim != model_spec.HEAD_HIDDEN_DIM
+            or candidate.hidden_dim != model_spec.HIDDEN_DIM
         ):
             raise ValueError(
                 f"Cannot promote {model_version}: live scorer only supports "
                 f"{HeadKind.SQUARE_MLP.value} "
-                f"{model_spec.EMBEDDING_DIM}->{model_spec.HEAD_HIDDEN_DIM}->1."
+                f"{model_spec.EMBEDDING_DIM}->{model_spec.HIDDEN_DIM}->1."
             )
 
         prev_live = state.live_model_version
@@ -250,9 +250,7 @@ class ModelRegistry:
                 f"'{target_manifest.status.value}' (expected a previously live retired version)."
             )
         if not target_manifest.compile_result.passed:
-            raise ValueError(
-                f"Cannot roll back to {restored_version}: compile check did not pass."
-            )
+            raise ValueError(f"Cannot roll back to {restored_version}: compile check did not pass.")
         if target_manifest.embedder_version != model_spec.EMBEDDER_VERSION:
             raise ValueError(
                 f"Cannot roll back to {restored_version}: embedder_version "
@@ -261,7 +259,7 @@ class ModelRegistry:
         if (
             target_manifest.head_kind is not HeadKind.SQUARE_MLP
             or target_manifest.input_dim != model_spec.EMBEDDING_DIM
-            or target_manifest.hidden_dim != model_spec.HEAD_HIDDEN_DIM
+            or target_manifest.hidden_dim != model_spec.HIDDEN_DIM
         ):
             raise ValueError(
                 f"Cannot roll back to {restored_version}: incompatible head shape for live scorer."

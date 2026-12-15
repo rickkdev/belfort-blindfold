@@ -195,11 +195,11 @@ def check_promotion_gate(
         )
     elif (
         candidate.input_dim != model_spec.EMBEDDING_DIM
-        or candidate.hidden_dim != model_spec.HEAD_HIDDEN_DIM
+        or candidate.hidden_dim != model_spec.HIDDEN_DIM
     ):
         reasons.append(
             f"Head shape {candidate.input_dim}->{candidate.hidden_dim}->1 does not match "
-            f"live scorer contract {model_spec.EMBEDDING_DIM}->{model_spec.HEAD_HIDDEN_DIM}->1."
+            f"live scorer contract {model_spec.EMBEDDING_DIM}->{model_spec.HIDDEN_DIM}->1."
         )
 
     if not candidate.compile_result.passed:
