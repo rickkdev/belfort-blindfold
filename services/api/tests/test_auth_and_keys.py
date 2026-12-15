@@ -155,14 +155,27 @@ def test_signup_ip_rate_limit() -> None:
     settings = ApiSettings(signup_rpm_per_ip=2)
     client = TestClient(create_app(settings=settings))
     assert (
-        client.post("/v1/signup", json={"email": "u1@example.com", "app_name": "A"}).status_code
+        client.post(
+            "/v1/signup",
+            headers={"X-Forwarded-For": "1.1.1.1"},
+            json={"email": "u1@example.com", "app_name": "A"},
+        ).status_code
         == 201
     )
     assert (
-        client.post("/v1/signup", json={"email": "u2@example.com", "app_name": "B"}).status_code
+        client.post(
+            "/v1/signup",
+            headers={"X-Forwarded-For": "2.2.2.2"},
+            json={"email": "u2@example.com", "app_name": "B"},
+        ).status_code
         == 201
     )
-    third = client.post("/v1/signup", json={"email": "u3@example.com", "app_name": "C"})
+    # Spoofed X-Forwarded-For does not bypass IP rate limit by default
+    third = client.post(
+        "/v1/signup",
+        headers={"X-Forwarded-For": "3.3.3.3"},
+        json={"email": "u3@example.com", "app_name": "C"},
+    )
     assert third.status_code == 429
     assert _error_code(third) == "rate_limited"
     assert "retry-after" in third.headers

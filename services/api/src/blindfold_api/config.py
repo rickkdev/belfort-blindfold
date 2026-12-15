@@ -67,6 +67,9 @@ class ApiSettings:
     # Webhook delivery
     webhook_timeout_seconds: float = 5.0
 
+    # Proxy header trust (off by default to prevent IP rate-limit spoofing)
+    trust_proxy_headers: bool = False
+
     @classmethod
     def from_env(cls) -> ApiSettings:
         enc_key_raw = os.environ.get("BLINDFOLD_REPORT_ENCRYPTION_KEY")
@@ -103,4 +106,6 @@ class ApiSettings:
             poisoning_min_conflicting_reporters=_env_int("BLINDFOLD_POISONING_MIN_REPORTERS", 2),
             poisoning_min_total_reports=_env_int("BLINDFOLD_POISONING_MIN_REPORTS", 3),
             webhook_timeout_seconds=_env_float("BLINDFOLD_WEBHOOK_TIMEOUT_SECONDS", 5.0),
+            trust_proxy_headers=os.environ.get("BLINDFOLD_TRUST_PROXY_HEADERS", "").lower()
+            in {"1", "true", "yes"},
         )

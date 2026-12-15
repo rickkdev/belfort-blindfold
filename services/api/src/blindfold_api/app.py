@@ -143,12 +143,13 @@ class _BodyLimitMiddleware:
         await self.app(scope, replay, send)
 
 
-def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        first = forwarded.split(",", 1)[0].strip()
-        if first:
-            return first
+def _client_ip(request: Request, trust_proxy_headers: bool = False) -> str:
+    if trust_proxy_headers:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        if forwarded:
+            first = forwarded.split(",", 1)[0].strip()
+            if first:
+                return first
     if request.client and request.client.host:
         return request.client.host
     return "unknown"
@@ -287,7 +288,7 @@ def create_app(
     def signup(body: SignupRequest, request: Request) -> SignupResponse:
         _enforce_rate_limit(
             rate_limiter,
-            f"signup:ip:{_client_ip(request)}",
+            f"signup:ip:{_client_ip(request, cfg.trust_proxy_headers)}",
             cfg.signup_rpm_per_ip,
             cfg.rate_limit_window_seconds,
             "Too many signup requests",
@@ -426,7 +427,7 @@ def create_app(
         response: Response,
         auth: AuthDep,
     ) -> ReportAccepted:
-        ip = _client_ip(request)
+        ip = _client_ip(request, cfg.trust_proxy_headers)
         key_decision = _enforce_rate_limit(
             rate_limiter,
             f"report:key:{auth.key_id}",
